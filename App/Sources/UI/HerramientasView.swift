@@ -118,59 +118,201 @@ struct VerPagosView: View {
     @EnvironmentObject private var store: Store
     @State private var dia = 0
 
+    private static let formatoDia: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "es_MX")
+        f.dateFormat = "d MMM"
+        return f
+    }()
+
+    private func etiquetaDia(_ desplazamiento: Int) -> String {
+        Self.formatoDia.string(from: Fecha.sumar(dias: desplazamiento, a: Fecha.hoy)).replacingOccurrences(of: ".", with: "")
+    }
+
     var body: some View {
         let pagos = Envios.pagos(enDia: dia, de: store.clientes)
-        List {
-            Section {
-                Picker("Día", selection: $dia) {
-                    Text("Ayer (\(Envios.pagos(enDia: -1, de: store.clientes).count))").tag(-1)
-                    Text("Hoy (\(Envios.pagos(enDia: 0, de: store.clientes).count))").tag(0)
-                    Text("Mañana (\(Envios.pagos(enDia: 1, de: store.clientes).count))").tag(1)
-                }
-                .pickerStyle(.segmented)
-            }
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
-
-            if pagos.isEmpty {
-                Text("Sin pagos para \(dia == -1 ? "ayer" : dia == 0 ? "hoy" : "mañana")")
-                    .foregroundStyle(Tema.apagado)
-                    .frame(maxWidth: .infinity)
-                    .filaTarjeta()
-            }
-            ForEach(pagos) { item in
-                let c = item.cliente
-                EnlaceSinFlecha(valor: .cliente(c.id)) {
-                    VStack(alignment: .leading, spacing: 7) {
-                        HStack {
-                            NombreCliente(nombre: c.nombre)
-                            Spacer()
-                            Etiqueta("P\(item.numero)/\(item.total)", color: Tema.advertencia)
+        let ultimos = pagos.filter { $0.numero >= $0.total }
+        let enCurso = pagos.filter { $0.numero < $0.total }
+        let conteos = [-1, 0, 1].map { Envios.pagos(enDia: $0, de: store.clientes).count }
+        let nombreDia = dia == -1 ? "ayer" : dia == 0 ? "hoy" : "mañana"
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 4) {
+                    ForEach([-1, 0, 1], id: \.self) { d in
+                        let activo = d == dia
+                        Button { withAnimation(.snappy) { dia = d } } label: {
+                            VStack(spacing: 1) {
+                                Text(d == -1 ? "Ayer" : d == 0 ? "Hoy" : "Mañana")
+                                    .font(.system(size: 14, weight: activo ? .bold : .semibold))
+                                Text("\(etiquetaDia(d)) · \(conteos[d + 1])")
+                                    .font(.system(size: 11, weight: activo ? .semibold : .regular))
+                                    .foregroundStyle(activo ? Tema.acento : Tema.apagado)
+                            }
+                            .foregroundStyle(activo ? Tema.texto : Tema.apagado)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(activo ? Tema.superficie : .clear, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                            .shadow(color: activo ? .black.opacity(0.08) : .clear, radius: 2, y: 1)
+                            .contentShape(Rectangle())
                         }
-                        HStack(spacing: 6) {
-                            LineaTelefono(tel: c.tel)
-                            ChipSL(c.sl ?? "—")
-                        }
-                        HStack {
-                            Text("💰 \(Dinero.texto(c.macropesos))")
-                                .font(Tipo.numero.weight(.semibold))
-                                .foregroundStyle(c.macropesos == nil ? Tema.apagado : Tema.acento)
-                            Spacer()
-                            BotonWhatsApp(cliente: c, compacto: true)
-                        }
-                        ProgressView(value: Double(item.porcentaje), total: 100)
-                            .tint(Tema.acento)
-                        Text("\(item.porcentaje)%").font(.caption).foregroundStyle(Tema.apagado).frame(maxWidth: .infinity, alignment: .trailing)
+                        .buttonStyle(.plain)
                     }
-                    .tarjeta()
                 }
-                .filaTarjeta()
+                .padding(4)
+                .background(Tema.superficie2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                HStack(spacing: 8) {
+                    Text("\(pagos.count)").font(.system(size: 20, weight: .heavy))
+                    Text("pago\(pagos.count == 1 ? "" : "s") \(nombreDia)").font(.system(size: 13, weight: .semibold)).opacity(0.9)
+                    Spacer(minLength: 4)
+                    resumen("\(ultimos.count) último pago")
+                    resumen("\(enCurso.count) en curso")
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .frame(height: 48)
+                .background(Tema.degradadoPortada, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                if pagos.isEmpty {
+                    Text("Sin pagos para \(nombreDia)")
+                        .foregroundStyle(Tema.apagado)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 30)
+                }
+                if !ultimos.isEmpty {
+                    titulo("ÚLTIMO PAGO")
+                    VStack(spacing: 8) {
+                        ForEach(ultimos) { item in
+                            fila(item)
+                                .background(Tema.superficie, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Tema.exito.opacity(0.55), lineWidth: 1))
+                        }
+                    }
+                }
+                if !enCurso.isEmpty {
+                    titulo("EN CURSO")
+                    VStack(spacing: 0) {
+                        ForEach(Array(enCurso.enumerated()), id: \.element.id) { i, item in
+                            fila(item)
+                                .overlay(alignment: .top) {
+                                    if i > 0 { Rectangle().fill(Tema.borde.opacity(0.6)).frame(height: 1).padding(.leading, 68) }
+                                }
+                        }
+                    }
+                    .background(Tema.superficie, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Tema.borde, lineWidth: 1))
+                }
             }
+            .padding(.horizontal, 14)
+            .padding(.top, 6)
+            .padding(.bottom, 24)
         }
-        .listStyle(.plain)
-        .fondoTema()
+        .background(Tema.fondo)
         .navigationTitle("Ver pagos")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func resumen(_ texto: String) -> some View {
+        Text(texto)
+            .font(.system(size: 12, weight: .bold))
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private func titulo(_ texto: String) -> some View {
+        Text(texto)
+            .font(.system(size: 12, weight: .bold))
+            .tracking(0.8)
+            .foregroundStyle(Tema.apagado)
+            .padding(.horizontal, 6)
+            .padding(.top, 6)
+    }
+
+    private func fila(_ item: Envios.PagoDelDia) -> some View {
+        let c = item.cliente
+        let ultimo = item.numero >= item.total
+        return HStack(spacing: 12) {
+            NavigationLink(value: Ruta.cliente(c.id)) {
+                HStack(spacing: 12) {
+                    if ultimo {
+                        Text(String(c.nombre.split(separator: " ").compactMap(\.first).prefix(2)).uppercased())
+                            .font(.system(size: 15, weight: .heavy))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(Tema.Seccion.verde, in: Circle())
+                    } else {
+                        AnilloAvance(porcentaje: item.porcentaje)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(c.nombre)
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Tema.texto)
+                            .lineLimit(1)
+                        if ultimo {
+                            Text("Último pago · \(item.numero) de \(item.total)")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Tema.Seccion.verde)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Tema.exito.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
+                        } else {
+                            (Text("Pago \(item.numero) de \(item.total)").fontWeight(.semibold).foregroundColor(Tema.texto)
+                             + Text(" · \(c.sl ?? "—")"))
+                                .font(.system(size: 12))
+                                .foregroundStyle(Tema.apagado)
+                                .lineLimit(1)
+                        }
+                        Group {
+                            if let macro = c.macropesos, macro > 0 {
+                                (Text(ultimo ? "\(c.sl ?? "—") · Macropesos " : "Macropesos ") + Text(Dinero.texto(macro)).bold().foregroundColor(Tema.acento))
+                            } else {
+                                Text(ultimo ? "\(c.sl ?? "—") · Sin macropesos" : "Sin macropesos")
+                            }
+                        }
+                        .font(.system(size: 12))
+                        .foregroundStyle(Tema.apagado)
+                        .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if c.tieneTelefonoWA, let url = WhatsApp.url(c.tel) {
+                Link(destination: url) {
+                    Image(systemName: "message.fill")
+                        .font(.system(size: 17))
+                        .foregroundStyle(Tema.Seccion.whatsapp)
+                        .frame(width: 44, height: 44)
+                        .background(Tema.whatsapp.opacity(0.14), in: Circle())
+                        .overlay(Circle().stroke(Tema.whatsapp.opacity(0.4), lineWidth: 1))
+                }
+                .accessibilityLabel("WhatsApp de \(c.nombre)")
+            }
+        }
+        .padding(12)
+    }
+}
+
+/// Circular progress with the percentage inside.
+struct AnilloAvance: View {
+    let porcentaje: Int
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Tema.superficie2, lineWidth: 5)
+            Circle()
+                .trim(from: 0, to: CGFloat(min(max(porcentaje, 0), 100)) / 100)
+                .stroke(Tema.acento, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Text("\(porcentaje)%")
+                .font(.system(size: 11, weight: .heavy))
+                .foregroundStyle(Tema.acento)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(width: 44, height: 44)
+        .accessibilityLabel("\(porcentaje)% del crédito")
     }
 }
 

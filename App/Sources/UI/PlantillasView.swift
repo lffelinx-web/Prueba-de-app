@@ -24,7 +24,11 @@ struct PlantillasView: View {
             Section("Mensajes predeterminados") {
                 ForEach(CategoriaMensaje.conPlantilla) { categoria in
                     NavigationLink {
-                        EditorMensajeView(categoria: categoria)
+                        if categoria == .prAprobadas {
+                            EditorPRView()
+                        } else {
+                            EditorMensajeView(categoria: categoria)
+                        }
                     } label: {
                         fila(categoria.titulo, categoria.descripcion, categoria.icono, configurada: store.mensajePredeterminado(categoria)?.tieneContenido == true)
                     }

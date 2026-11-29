@@ -89,6 +89,7 @@ struct ListaEnvioView: View {
     @State private var marcas: [String: String] = [:]
     @State private var tiposProducto: [String: String] = [:]
     @State private var modelos: [String: String] = [:]
+    @State private var eligiendoProducto: ClienteElegido?
     @State private var confirmacion: Confirmacion?
     @State private var verBloqueados = false
     @State private var archivo: URL?
@@ -157,6 +158,17 @@ struct ListaEnvioView: View {
         .onChange(of: busqueda) { _, _ in pagina = 0 }
         .onAppear { if !cargado { recargar() } }
         .confirmacion($confirmacion)
+        .sheet(item: $eligiendoProducto) { elegido in
+            ElegirProductoView(
+                categoria: tiposProducto[elegido.id] ?? "",
+                marca: marcas[elegido.id] ?? "",
+                modelo: modelos[elegido.id] ?? ""
+            ) { categoria, marca, modelo in
+                tiposProducto[elegido.id] = categoria
+                marcas[elegido.id] = marca
+                modelos[elegido.id] = modelo
+            }
+        }
         .sheet(isPresented: $verBloqueados, onDismiss: recargar) {
             BloqueadosMensajeView(categoria: categoria)
         }
@@ -246,48 +258,39 @@ struct ListaEnvioView: View {
     /// Count, page size, blocked notice and the advanced switch in one compact card.
     @ViewBuilder
     private func encabezado(total: Int, inicio: Int, enPagina: [Cliente], plantilla: MensajePredeterminado?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(titulo.uppercased())
-                .font(.system(size: 10, weight: .bold))
-                .tracking(0.6)
-                .foregroundStyle(Tema.acento)
-                .lineLimit(2)
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(total) contacto\(total == 1 ? "" : "s")")
-                        .font(.system(size: 17, weight: .heavy))
-                        .foregroundStyle(Tema.texto)
-                    if total > 0 {
-                        Text("Mostrando \(inicio + 1)–\(inicio + enPagina.count)")
-                            .font(Tipo.detalle)
-                            .foregroundStyle(Tema.apagado)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                (Text("\(total) contacto\(total == 1 ? "" : "s")").font(.system(size: 15, weight: .heavy)).foregroundColor(Tema.texto)
+                 + Text(total > 0 ? " · \(inicio + 1)–\(inicio + enPagina.count)" : "").font(.system(size: 12)).foregroundColor(Tema.apagado))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if bloqueados > 0 {
+                    Button { verBloqueados = true } label: {
+                        Label("\(bloqueados) en pausa", systemImage: "calendar.badge.clock")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Tema.advertencia)
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(Tema.advertencia.opacity(0.14), in: Capsule())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Recibieron mensaje en los últimos \(store.diasBloqueo.dias(categoria.claveBloqueo)) días")
                 }
-                Spacer(minLength: 6)
                 if total > 0 {
                     Menu {
                         Picker("Por página", selection: $porPagina) {
                             ForEach([10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 150, 200], id: \.self) { Text("\($0) por página").tag($0) }
                         }
                     } label: {
-                        HStack(spacing: 4) {
-                            Text("\(porPagina) por página")
-                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .bold))
-                        }
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Tema.acento)
-                        .padding(.horizontal, 10)
-                        .frame(height: 30)
-                        .background(Tema.acento.opacity(0.1), in: Capsule())
+                        Text("\(porPagina) / pág.")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Tema.acento)
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(Tema.acento.opacity(0.1), in: Capsule())
                     }
                     .onChange(of: porPagina) { _, _ in pagina = 0 }
                 }
-            }
-            if bloqueados > 0 {
-                Button { verBloqueados = true } label: {
-                    aviso("calendar.badge.clock", "\(bloqueados) contacto\(bloqueados == 1 ? "" : "s") en pausa: recibi\(bloqueados == 1 ? "ó" : "eron") mensaje en los últimos \(store.diasBloqueo.dias(categoria.claveBloqueo)) días.", accion: "Ver")
-                }
-                .buttonStyle(.plain)
             }
             if !masivos, plantilla?.tieneContenido != true {
                 aviso("exclamationmark.triangle.fill", "Configura primero la plantilla en Mensajes personalizados → Plantillas.")
@@ -396,27 +399,57 @@ struct ListaEnvioView: View {
         plantilla?.advPR == true
     }
 
-    /// One contact of a personalized list: who (with copyable folio and phone), the data the
-    /// message needs, and two clear actions.
+    /// One contact of a personalized list, compact so several fit on screen: who (copyable folio
+    /// and phone), the data the message needs and, on the last line, the two same-size actions.
     private func filaPersonalizada(_ c: Cliente, plantilla: MensajePredeterminado?) -> some View {
         let tipo = cuerpoPara(c)
         let folio = categoria == .prAprobadas ? c.numPR : c.sl
-        return VStack(alignment: .leading, spacing: 10) {
+        let avanzada = tipo == .pr && avanzadasPR(c, plantilla)
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 6) {
-                    NombreCliente(nombre: c.nombre)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(c.nombre)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Tema.texto)
+                        .lineLimit(1)
                     HStack(spacing: 8) {
                         if let folio { ChipCopiable(texto: folio, etiqueta: categoria == .prAprobadas ? "PR" : "SL") }
-                        LineaTelefono(tel: c.tel)
+                        Text(c.tel).font(.system(size: 12)).foregroundStyle(Tema.apagado).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 4)
                 etiquetaFila(c, tipo: tipo, plantilla: plantilla)
             }
-            camposExtra(c, tipo: tipo, plantilla: plantilla)
-            Rectangle().fill(Tema.borde.opacity(0.7)).frame(height: 1)
-            HStack(spacing: 8) {
-                Button {
+            if avanzada {
+                HStack(spacing: 6) {
+                    campoCompacto("Línea $", $lineas, c.id)
+                    campoCompacto("Enganche $", $enganches, c.id)
+                }
+            }
+            HStack(spacing: 6) {
+                switch tipo {
+                case .pr where avanzada:
+                    botonProducto(c)
+                case .pr, .porfinalizar:
+                    campoCompacto("Línea $", $lineas, c.id)
+                case .linea:
+                    let guardada = c["lineaCreditoGuardada"]?.text
+                    campoCompacto("Línea $", $lineas, c.id, guardada: guardada)
+                    if lineaAvanzada, store.esAdmin {
+                        Button { guardarLinea(c) } label: {
+                            Image(systemName: guardada == nil ? "square.and.arrow.down" : "pencil")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Tema.acento)
+                                .frame(width: 44, height: 40)
+                                .background(Tema.acento.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(guardada == nil ? "Guardar línea" : "Actualizar línea")
+                    }
+                case .macropesos, .promociones:
+                    Spacer(minLength: 0)
+                }
+                botonAccion("checkmark.circle", color: Tema.apagado, fondo: Tema.superficie, borde: Tema.borde, etiqueta: "Ya lo envié") {
                     confirmacion = Confirmacion(
                         titulo: "Marcar como enviado",
                         mensaje: "¿Marcar a \(c.nombre) como enviado? Quedará en pausa \(store.diasBloqueo.dias(categoria.claveBloqueo)) días.",
@@ -427,133 +460,88 @@ struct ListaEnvioView: View {
                             store.avisar("✓ Marcado como enviado")
                         }
                     }
-                } label: {
-                    Label("Marcar enviado", systemImage: "checkmark.circle")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Tema.apagado)
-                        .padding(.horizontal, 12)
-                        .frame(height: 36)
-                        .background(Tema.superficie2.opacity(0.8), in: Capsule())
                 }
-                .buttonStyle(.plain)
-                Spacer(minLength: 4)
-                Button {
+                .padding(.trailing, 4)
+                botonAccion("message.fill", color: Tema.Seccion.whatsapp, fondo: Tema.whatsapp.opacity(0.14), borde: Tema.whatsapp.opacity(0.45), etiqueta: "Abrir WhatsApp") {
                     enviar(c, plantilla: plantilla)
-                } label: {
-                    Label("Abrir en WhatsApp", systemImage: "arrow.up.forward.app")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Tema.Seccion.whatsapp)
-                        .padding(.horizontal, 14)
-                        .frame(height: 36)
-                        .background(Tema.Seccion.whatsapp.opacity(0.13), in: Capsule())
-                        .overlay(Capsule().stroke(Tema.Seccion.whatsapp.opacity(0.35), lineWidth: 1))
                 }
-                .buttonStyle(.plain)
             }
         }
+    }
+
+    /// Both actions share one size, so neither is tapped by mistake.
+    private func botonAccion(_ icono: String, color: Color, fondo: Color, borde: Color, etiqueta: String, accion: @escaping () -> Void) -> some View {
+        Button(action: accion) {
+            Image(systemName: icono)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(color)
+                .frame(width: 52, height: 40)
+                .background(fondo, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(borde, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(etiqueta)
     }
 
     @ViewBuilder
     private func etiquetaFila(_ c: Cliente, tipo: CuerpoMensaje, plantilla: MensajePredeterminado?) -> some View {
         switch tipo {
         case .macropesos, .porfinalizar:
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("MACROPESOS").font(.system(size: 10, weight: .semibold)).tracking(0.5).foregroundStyle(Tema.apagado)
-                Text(Dinero.texto(c.macropesos ?? 0)).font(.system(size: 14, weight: .heavy, design: .monospaced)).foregroundStyle(Tema.acento)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text("MACROPESOS").font(.system(size: 9, weight: .semibold)).tracking(0.5).foregroundStyle(Tema.apagado)
+                Text(Dinero.texto(c.macropesos ?? 0)).font(.system(size: 13, weight: .heavy, design: .monospaced)).foregroundStyle(Tema.acento)
             }
-        case .linea:
-            EmptyView()
-        case .pr, .promociones:
+        case .linea, .pr, .promociones:
             EmptyView()
         }
     }
 
-    /// An amount field with its label above and a "$" in front.
-    private func campoMonto(_ titulo: String, _ mapa: Binding<[String: String]>, _ id: String, sugerencia: String = "0", guardada: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
-                Text(titulo.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(0.5).foregroundStyle(Tema.apagado)
-                Spacer(minLength: 4)
-                if let guardada {
-                    Image(systemName: "checkmark.seal.fill").font(.system(size: 10))
-                    Text("Guardada \(guardada)").font(.system(size: 11, weight: .semibold))
-                }
+    /// An amount field with its label inside ("Línea $"), one line tall.
+    private func campoCompacto(_ titulo: String, _ mapa: Binding<[String: String]>, _ id: String, guardada: String? = nil) -> some View {
+        let valor = mapa.wrappedValue[id] ?? ""
+        let esGuardada = guardada != nil && valor == guardada
+        return HStack(spacing: 4) {
+            Text(titulo).font(.system(size: 11, weight: .bold)).foregroundStyle(Tema.apagado).fixedSize()
+            TextField("0", text: Binding(get: { mapa.wrappedValue[id] ?? "" }, set: { mapa.wrappedValue[id] = $0 }))
+                .keyboardType(.decimalPad)
+                .font(.system(size: 15, weight: .semibold, design: .monospaced))
+            if esGuardada {
+                Image(systemName: "checkmark.seal.fill").font(.system(size: 12)).foregroundStyle(Tema.exito)
+                    .accessibilityLabel("Línea guardada")
             }
-            .foregroundStyle(Tema.exito)
-            HStack(spacing: 4) {
-                Text("$").font(.system(size: 15, weight: .bold)).foregroundStyle(Tema.apagado)
-                TextField(sugerencia, text: Binding(get: { mapa.wrappedValue[id] ?? "" }, set: { mapa.wrappedValue[id] = $0 }))
-                    .keyboardType(.decimalPad)
-                    .font(.system(size: 15, weight: .semibold, design: .monospaced))
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 40)
-            .background(Tema.superficie2.opacity(0.7), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Tema.borde, lineWidth: 1))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: 40)
+        .background(Tema.superficie2.opacity(0.7), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(esGuardada ? Tema.exito.opacity(0.7) : Tema.borde, lineWidth: 1))
     }
 
-    @ViewBuilder
-    private func camposExtra(_ c: Cliente, tipo: CuerpoMensaje, plantilla: MensajePredeterminado?) -> some View {
-        if tipo == .linea {
-            let guardada = c["lineaCreditoGuardada"]?.text
-            HStack(alignment: .bottom, spacing: 8) {
-                campoMonto("Línea de crédito", $lineas, c.id, guardada: guardada.flatMap(Double.init).map(Dinero.texto))
-                if lineaAvanzada, store.esAdmin {
-                    Button { guardarLinea(c) } label: {
-                        Label(guardada == nil ? "Guardar" : "Actualizar", systemImage: guardada == nil ? "square.and.arrow.down" : "pencil")
-                    }
-                    .buttonStyle(.pastilla(Tema.acento))
-                    .frame(height: 40)
-                }
-            }
-        } else if tipo == .porfinalizar || (tipo == .pr && !avanzadasPR(c, plantilla)) {
-            campoMonto("Línea de crédito", $lineas, c.id)
-        } else if tipo == .pr {
-            HStack(spacing: 8) {
-                campoMonto("Línea", $lineas, c.id)
-                campoMonto("Enganche", $enganches, c.id)
-            }
-            selectorProducto(c)
-        }
-    }
-
-    /// Category → (brand) → model, from the catalogue.
-    private func selectorProducto(_ c: Cliente) -> some View {
-        let categoria = tiposProducto[c.id] ?? ""
-        let conMarca = Catalogo.conMarca.contains(categoria)
+    /// "Elegir producto" until one is chosen; then the product, which opens the picker again.
+    private func botonProducto(_ c: Cliente) -> some View {
+        let categoriaElegida = tiposProducto[c.id] ?? ""
+        let modelo = modelos[c.id] ?? ""
+        let elegido = !categoriaElegida.isEmpty && !modelo.isEmpty
         let marca = marcas[c.id] ?? ""
-        return VStack(alignment: .leading, spacing: 4) {
-            Text("PRODUCTO").font(.system(size: 10, weight: .semibold)).tracking(0.5).foregroundStyle(Tema.apagado)
-            HStack(spacing: 6) {
-                Picker("Categoría", selection: Binding(get: { categoria }, set: { tiposProducto[c.id] = $0; marcas[c.id] = ""; modelos[c.id] = "" })) {
-                    Text("Categoría").tag("")
-                    ForEach(Catalogo.categorias, id: \.self) { Text($0).tag($0) }
-                }
-                if conMarca {
-                    Picker("Marca", selection: Binding(get: { marca }, set: { marcas[c.id] = $0; modelos[c.id] = "" })) {
-                        Text("Marca").tag("")
-                        ForEach(store.marcas(de: categoria), id: \.self) { Text($0).tag($0) }
-                    }
-                }
-                if !categoria.isEmpty, !conMarca || !marca.isEmpty {
-                    Picker("Modelo", selection: Binding(get: { modelos[c.id] ?? "" }, set: { modelos[c.id] = $0 })) {
-                        Text("Modelo").tag("")
-                        ForEach(store.modelos(de: categoria, marca: marca), id: \.self) { Text($0).tag($0) }
-                    }
-                }
+        return Button { eligiendoProducto = ClienteElegido(id: c.id) } label: {
+            HStack(spacing: 8) {
+                Image(systemName: elegido ? (CatalogoIconos.icono[categoriaElegida] ?? "shippingbox") : "shippingbox")
+                    .font(.system(size: 14, weight: .semibold))
+                Text(elegido ? [marca, modelo].filter { !$0.isEmpty }.joined(separator: " ") : "Elegir producto")
+                    .font(.system(size: 14, weight: elegido ? .bold : .semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
             }
-            .pickerStyle(.menu)
-            .font(Tipo.dato)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
-            .background(Tema.superficie2.opacity(0.7), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Tema.borde, lineWidth: 1))
-            if let producto = productoElegido(c) {
-                Text(producto).font(Tipo.detalle.weight(.semibold)).foregroundStyle(Tema.acento)
-            }
+            .foregroundStyle(elegido ? Tema.texto : Tema.acento)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background(Tema.acento.opacity(elegido ? 0.12 : 0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(Tema.acento.opacity(elegido ? 0.45 : 0.5), style: StrokeStyle(lineWidth: 1.2, dash: elegido ? [] : [5, 3]))
+            )
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(elegido ? "Producto: \(productoElegido(c) ?? ""). Cambiar" : "Elegir producto")
     }
 
     private func productoElegido(_ c: Cliente) -> String? {
