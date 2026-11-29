@@ -1820,15 +1820,15 @@ body.light #screen-lock{background:radial-gradient(ellipse at 30% 60%,#d0dcea,#f
       <button class="btn-close" onclick="closeModal('modal-msgpred-edit')">✕</button>
     </div>
     <div class="f-group">
-      <label>1. Saludo inicial</label>
+      <label>1. Saludo <span style="font-weight:400;color:var(--muted)">· va antes del nombre del cliente</span></label>
       <input type="text" id="msgpred-saludo" placeholder="Ej. Hola, " oninput="actualizarVistaPreviaMsgPred()">
     </div>
     <div class="f-group">
-      <label>2. Lugar</label>
+      <label>2. Quién escribe <span style="font-weight:400;color:var(--muted)">· presentación de la empresa</span></label>
       <input type="text" id="msgpred-lugar" placeholder="Ej. te escribimos de Macropréstamos León." oninput="actualizarVistaPreviaMsgPred()">
     </div>
     <div class="f-group">
-      <label>3. Cuerpo del mensaje</label>
+      <label>3. Mensaje general <span style="font-weight:400;color:var(--muted)">· se envía siempre, a todos</span></label>
       <textarea id="msgpred-cuerpo" rows="5" placeholder="Ej. Te recordamos que tienes una promoción especial" oninput="actualizarVistaPreviaMsgPred()" style="resize:vertical;min-height:90px"></textarea>
     </div>
 
@@ -1863,25 +1863,32 @@ body.light #screen-lock{background:radial-gradient(ellipse at 30% 60%,#d0dcea,#f
 
         <div id="extra-pr-panel" class="extra-panel" style="display:none">
           <div class="f-group">
-            <label>Cuerpo del mensaje (PR aprobada)</label>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
-              <button class="btn-outline-sm" type="button" onclick="insertarPlaceholder('msgpred-cuerpo-pr','[linea de crédito]')" style="padding:4px 10px;font-size:11px">+ [linea de crédito]</button>
+            <label>4. Oferta de la PR <span style="font-weight:400;color:var(--muted)">· se agrega al final, con los datos del cliente</span></label>
+            <div style="font-size:11px;font-weight:700;letter-spacing:0.6px;color:var(--muted);margin:6px 0 4px">MODO DE ENVÍO</div>
+            <div style="display:flex;gap:4px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:3px">
+              <button type="button" id="modo-pr-basico" onclick="cambiarModoPR(false)" style="flex:1;padding:8px;border:0;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer">Básico</button>
+              <button type="button" id="modo-pr-producto" onclick="cambiarModoPR(true)" style="flex:1;padding:8px;border:0;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer">Con producto</button>
             </div>
-            <textarea id="msgpred-cuerpo-pr" rows="4" placeholder="Ej. Tu solicitud fue aprobada por [linea de crédito]" oninput="actualizarVistaPreviaMsgPred()" style="resize:vertical;min-height:80px"></textarea>
+            <div id="modo-pr-aviso" style="font-size:12px;color:var(--accent);background:rgba(88,166,255,0.08);border-radius:8px;padding:7px 9px;margin:6px 0 8px"></div>
+            <!-- Estado del modo (lo leen guardar y vista previa) -->
+            <button class="toggle" id="adv-pr-toggle" type="button" style="display:none"></button>
 
-            <div style="display:flex;align-items:center;gap:8px;margin-top:10px;padding:6px 0;border-top:1px dashed var(--border)">
-              <span style="font-size:12px;color:var(--muted);flex:1">⚙️ Opciones avanzadas</span>
-              <button class="toggle" id="adv-pr-toggle" onclick="toggleAvanzadasPR()" type="button"></button>
-            </div>
-            <div id="adv-pr-panel" style="display:none;margin-top:8px">
-              <label style="font-size:12px;color:var(--muted);font-weight:500;display:block;margin-bottom:4px">Cuerpo del mensaje (PR aprobada — avanzado)</label>
-              <div style="font-size:11px;color:var(--muted);margin-bottom:6px;font-style:italic">Se envía cuando están activas las opciones avanzadas. [producto] se escribe completo, por ejemplo "Celular Samsung Galaxy A15".</div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
-                <button class="btn-outline-sm" type="button" onclick="insertarPlaceholder('msgpred-cuerpo-pr-adv','[linea de crédito]')" style="padding:4px 10px;font-size:11px">+ [linea de crédito]</button>
-                <button class="btn-outline-sm" type="button" onclick="insertarPlaceholder('msgpred-cuerpo-pr-adv','[enganche]')" style="padding:4px 10px;font-size:11px">+ [enganche]</button>
-                <button class="btn-outline-sm" type="button" onclick="insertarPlaceholder('msgpred-cuerpo-pr-adv','[producto]')" style="padding:4px 10px;font-size:11px">+ [producto]</button>
+            <div id="pr-basico-panel">
+              <textarea id="msgpred-cuerpo-pr" rows="4" placeholder="Escribe aquí la oferta…" oninput="actualizarVistaPreviaMsgPred()" style="resize:vertical;min-height:80px"></textarea>
+              <div style="font-size:11px;color:var(--muted);margin:4px 0 6px">Ejemplo: «Tu línea aprobada es de *[linea de crédito]*. ¡Te esperamos!»</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="btn-outline-sm" type="button" onclick="insertarPlaceholder('msgpred-cuerpo-pr','[linea de crédito]')" style="padding:6px 12px;font-size:12px">+ Línea de crédito</button>
               </div>
-              <textarea id="msgpred-cuerpo-pr-adv" rows="4" placeholder="Ej. Tu crédito por [linea de crédito] con enganche de [enganche] para tu [producto]" oninput="actualizarVistaPreviaMsgPred()" style="resize:vertical;min-height:80px"></textarea>
+            </div>
+            <div id="adv-pr-panel" style="display:none">
+              <textarea id="msgpred-cuerpo-pr-adv" rows="4" placeholder="Escribe aquí la oferta con producto…" oninput="actualizarVistaPreviaMsgPred()" style="resize:vertical;min-height:80px"></textarea>
+              <div style="font-size:11px;color:var(--muted);margin:4px 0 6px">Ejemplo: «Tienes una línea de *[linea de crédito]* para tu *[producto]*. Solo necesitas un enganche de [enganche].»</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="btn-outline-sm" type="button" onclick="insertarPlaceholder('msgpred-cuerpo-pr-adv','[linea de crédito]')" style="padding:6px 12px;font-size:12px">+ Línea de crédito</button>
+                <button class="btn-outline-sm" type="button" onclick="insertarPlaceholder('msgpred-cuerpo-pr-adv','[enganche]')" style="padding:6px 12px;font-size:12px">+ Enganche</button>
+                <button class="btn-outline-sm" type="button" onclick="insertarPlaceholder('msgpred-cuerpo-pr-adv','[producto]')" style="padding:6px 12px;font-size:12px">+ Producto</button>
+              </div>
+              <div style="font-size:11px;color:var(--muted);margin-top:8px;background:var(--surface2);border-radius:8px;padding:7px 9px">💡 <strong>Producto</strong> se escribe completo, por ejemplo «Celular Samsung Galaxy A15». Si al enviar no eliges producto o enganche, la línea que los usa no se manda.</div>
             </div>
           </div>
         </div>
@@ -6233,43 +6240,59 @@ function _renderPagosDia(dia){
   const el = document.getElementById('pagos-dia-lista');
   if(!el) return;
 
+  const nombreDia = dia==='ayer'?'ayer':dia==='hoy'?'hoy':'mañana';
   if(!arr.length){
-    el.innerHTML=`<div class="empty-state">Sin pagos para ${dia==='ayer'?'ayer':dia==='hoy'?'hoy':'mañana'}</div>`;
+    el.innerHTML=`<div class="empty-state">Sin pagos para ${nombreDia}</div>`;
     return;
   }
 
-  el.innerHTML = arr.map(({c,p})=>{
+  const ultimos = arr.filter(({c,p})=>p.num>=parseInt(c.semanas));
+  const enCurso = arr.filter(({c,p})=>p.num<parseInt(c.semanas));
+  const iniciales = n => (n||'').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase();
+  const waBtn = c => c.tieneWA&&c.tel
+    ? `<a href="${waLink(c.tel)}" target="_blank" title="WhatsApp" aria-label="WhatsApp de ${esc(c.nombre)}" style="width:40px;height:40px;flex-shrink:0;border-radius:20px;display:flex;align-items:center;justify-content:center;background:rgba(37,211,102,0.12);border:1px solid rgba(37,211,102,0.45);color:#25D366;text-decoration:none;font-size:17px">💬</a>`
+    : `<span style="width:40px;flex-shrink:0;text-align:center;color:var(--muted)">📵</span>`;
+  const macroTxt = c => (parseFloat(c.macropesos)||0)>0
+    ? `Macropesos <strong style="color:var(--accent)">${fmtMoney(c.macropesos)}</strong>`
+    : 'Sin macropesos';
+  const fila = ({c,p}, ultimo) => {
     const porcentaje = Math.round((p.num/parseInt(c.semanas))*100);
-    const macro = c.macropesos!=null&&c.macropesos!==''
-      ?`<span style="color:var(--macro);font-weight:600;font-size:13px;font-family:monospace">💰 ${fmtMoney(c.macropesos)}</span>`
-      :`<span style="font-size:13px;color:var(--muted)">💰 —</span>`;
-    const waBtn = c.tieneWA&&c.tel
-      ?`<a href="${waLink(c.tel)}" target="_blank" style="display:inline-flex;align-items:center;gap:4px;font-size:13px;color:#25D366;text-decoration:none;font-weight:600;border:1px solid #25D366;border-radius:20px;padding:4px 12px">📱 WA</a>`
-      :`<span style="font-size:13px;color:var(--muted)">📵</span>`;
-    return`<div style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);padding:12px 14px;margin-bottom:8px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
-        <div class="dpi-name" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.nombre)}</div>
-        <span class="badge badge-warn" style="white-space:nowrap;flex-shrink:0">P${p.num}/${c.semanas}</span>
+    const icono = ultimo
+      ? `<div style="width:40px;height:40px;flex-shrink:0;border-radius:20px;background:#059669;color:#fff;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center">${esc(iniciales(c.nombre))}</div>`
+      : `<div title="${porcentaje}% del crédito" style="width:40px;height:40px;flex-shrink:0;border-radius:20px;background:conic-gradient(var(--accent) 0 ${porcentaje}%, var(--border) ${porcentaje}% 100%);display:flex;align-items:center;justify-content:center"><div style="width:31px;height:31px;border-radius:16px;background:var(--surface2);font-size:10px;font-weight:800;color:var(--accent);display:flex;align-items:center;justify-content:center">${porcentaje}%</div></div>`;
+    const linea2 = ultimo
+      ? `<span style="font-size:11px;font-weight:700;color:#34d399;background:rgba(5,150,105,0.15);border-radius:6px;padding:1px 6px">Último pago · ${p.num} de ${c.semanas}</span>`
+      : `<span style="font-size:12px;color:var(--muted)"><strong style="color:var(--text)">Pago ${p.num} de ${c.semanas}</strong> · ${esc(c.sl||'—')}</span>`;
+    const linea3 = ultimo ? `${esc(c.sl||'—')} · ${macroTxt(c)}` : macroTxt(c);
+    return `<div style="display:flex;align-items:center;gap:10px;padding:10px 12px">
+      ${icono}
+      <div style="flex:1;min-width:0;cursor:pointer" onclick="verDetalle(${jsArg(c.id)})">
+        <div style="font-size:13px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.nombre)}</div>
+        <div style="margin-top:2px">${linea2}</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${linea3}</div>
       </div>
-      <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:nowrap;overflow:hidden">
-        <span class="tel-chip" style="margin-top:0;flex-shrink:0">📞 ${c.tel||'—'}</span>
-        <span class="sl-chip" style="margin-top:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.sl||'—'}</span>
-      </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-        ${macro}
-        ${waBtn}
-      </div>
-      <div style="height:5px;background:var(--border);border-radius:3px;margin-bottom:3px">
-        <div style="height:5px;background:var(--accent);border-radius:3px;width:${porcentaje}%"></div>
-      </div>
-      <div style="font-size:12px;color:var(--muted);text-align:right">${porcentaje}%</div>
+      ${waBtn(c)}
     </div>`;
-  }).join('');
+  };
+  const titulo = t => `<div style="font-size:11px;font-weight:700;letter-spacing:0.8px;color:var(--muted);margin:12px 4px 6px">${t}</div>`;
+  const grupo = (items, ultimo) => `<div style="background:var(--surface2);border:1px solid ${ultimo?'rgba(5,150,105,0.55)':'var(--border)'};border-radius:var(--r);overflow:hidden">
+    ${items.map((it,i)=>`<div style="${i?'border-top:1px solid var(--border)':''}">${fila(it, ultimo)}</div>`).join('')}
+  </div>`;
+
+  el.innerHTML = `<div style="display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-radius:12px;background:linear-gradient(135deg,#2f80e4,#1a5fb4);color:#fff">
+      <span style="font-size:19px;font-weight:800">${arr.length}</span>
+      <span style="font-size:13px;font-weight:600;opacity:.9;flex:1">pago${arr.length===1?'':'s'} ${nombreDia}</span>
+      <span style="font-size:11px;font-weight:700;background:rgba(255,255,255,.18);border-radius:7px;padding:3px 7px">${ultimos.length} último pago</span>
+      <span style="font-size:11px;font-weight:700;background:rgba(255,255,255,.18);border-radius:7px;padding:3px 7px">${enCurso.length} en curso</span>
+    </div>`
+    + (ultimos.length ? titulo('ÚLTIMO PAGO') + grupo(ultimos, true) : '')
+    + (enCurso.length ? titulo('EN CURSO') + grupo(enCurso, false) : '');
 }
 
 function openPagoHoy(){
   const data = _buildPagosData();
   window._pagosData = data;
+  const _fechaTab = d => { const f=new Date(); f.setDate(f.getDate()+d); return f.toLocaleDateString('es-MX',{day:'numeric',month:'short'}).replace('.',''); };
 
   const enPanel = _herramientaActual === 'pagos' &&
     document.getElementById('htool-panel').style.display !== 'none';
@@ -6278,15 +6301,15 @@ function openPagoHoy(){
     <div style="display:flex;gap:6px;margin-bottom:14px">
       <button id="pagtab-ayer" onclick="_renderPagosDia('ayer')" class="pagtab" style="flex:1;padding:10px 6px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface2);cursor:pointer;transition:all .15s">
         <div style="font-size:13px;font-weight:600;color:var(--muted)">📋 Ayer</div>
-        <div style="font-size:11px;color:var(--muted);margin-top:2px">${data.ayer.length} pago${data.ayer.length!==1?'s':''}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:2px">${_fechaTab(-1)} · ${data.ayer.length}</div>
       </button>
       <button id="pagtab-hoy" onclick="_renderPagosDia('hoy')" class="pagtab" style="flex:1;padding:10px 6px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface2);cursor:pointer;transition:all .15s">
         <div style="font-size:13px;font-weight:600;color:var(--muted)">📅 Hoy</div>
-        <div style="font-size:11px;color:var(--muted);margin-top:2px">${data.hoy.length} pago${data.hoy.length!==1?'s':''}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:2px">${_fechaTab(0)} · ${data.hoy.length}</div>
       </button>
       <button id="pagtab-mañana" onclick="_renderPagosDia('mañana')" class="pagtab" style="flex:1;padding:10px 6px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface2);cursor:pointer;transition:all .15s">
         <div style="font-size:13px;font-weight:600;color:var(--muted)">⏭ Mañana</div>
-        <div style="font-size:11px;color:var(--muted);margin-top:2px">${data.mañana.length} pago${data.mañana.length!==1?'s':''}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:2px">${_fechaTab(1)} · ${data.mañana.length}</div>
       </button>
     </div>
     <div id="pagos-dia-lista"></div>`;
@@ -7922,44 +7945,112 @@ function _modeloPrecio(m){
   return (typeof m === 'object' && m !== null && m.precio!=null) ? parseFloat(m.precio) : null;
 }
 
-// Selector de producto en PR aprobadas: categoría → (marca) → modelo
-function _prCambioCategoria(clienteId){
-  const cat = document.getElementById('tipoprod-'+clienteId)?.value || '';
-  const marcaSel = document.getElementById('marca-'+clienteId);
-  const modeloSel = document.getElementById('modelo-'+clienteId);
-  if(!marcaSel||!modeloSel)return;
-  if(CAT_CON_MARCA.includes(cat)){
-    const marcas = Object.keys(_catMarcasDe(cat)).sort((a,b)=>a.localeCompare(b));
-    marcaSel.innerHTML = '<option value="">Marca</option>' + marcas.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('');
-    marcaSel.style.display = '';
-    modeloSel.innerHTML = '<option value="">Modelo</option>';
-  } else {
-    marcaSel.innerHTML = '<option value=""></option>';
-    marcaSel.style.display = 'none';
-    const modelos = Array.isArray(catalogoProductos[cat]) ? catalogoProductos[cat] : [];
-    modeloSel.innerHTML = '<option value="">Modelo</option>' + modelos.map(m=>{
-      const n = _modeloNombre(m);
-      return `<option value="${esc(n)}">${esc(n)}</option>`;
-    }).join('');
+// Producto elegido por cliente en PR aprobadas: {cat, marca, modelo}
+let _prProductoSel = {};
+let _prEligiendo = null; // {id, cat, marca, busqueda}
+
+function _prBotonProductoHTML(clienteId){
+  const sel = _prProductoSel[clienteId];
+  if(sel && sel.cat && sel.modelo){
+    const txt = [sel.marca, sel.modelo].filter(Boolean).join(' ');
+    return `<button type="button" onclick="abrirElegirProducto(${jsArg(clienteId)})" title="Cambiar producto" style="width:100%;height:36px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:8px;border:1px solid rgba(88,166,255,0.5);background:rgba(88,166,255,0.12);color:var(--text);font-size:13px;font-weight:700;cursor:pointer;text-align:left">${CAT_PRODUCTOS_ICONS[sel.cat]||'📦'} <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(txt)}</span><span style="font-size:11px;color:var(--accent);font-weight:600">Cambiar</span></button>`;
   }
+  return `<button type="button" onclick="abrirElegirProducto(${jsArg(clienteId)})" style="width:100%;height:36px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:8px;border:1.5px dashed rgba(88,166,255,0.6);background:rgba(88,166,255,0.06);color:var(--accent);font-size:13px;font-weight:600;cursor:pointer">📦 Elegir producto</button>`;
 }
 
-function _prCambioMarca(clienteId){
-  const cat = document.getElementById('tipoprod-'+clienteId)?.value || '';
-  const marca = document.getElementById('marca-'+clienteId)?.value || '';
-  const modeloSel = document.getElementById('modelo-'+clienteId);
-  if(!modeloSel)return;
-  const modelos = _catMarcasDe(cat)[marca] || [];
-  modeloSel.innerHTML = '<option value="">Modelo</option>' + modelos.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('');
+function _asegurarModalProducto(){
+  if(document.getElementById('modal-elegir-producto')) return;
+  const m = document.createElement('div');
+  m.className = 'modal-overlay';
+  m.id = 'modal-elegir-producto';
+  m.innerHTML = `<div class="modal-box">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <div class="modal-title">📦 Elegir producto</div>
+      <button class="btn-close" onclick="closeModal('modal-elegir-producto')">✕</button>
+    </div>
+    <div id="elegir-producto-cont"></div>
+  </div>`;
+  m.addEventListener('click',e=>{ if(e.target===m) m.classList.remove('open'); });
+  document.body.appendChild(m);
+}
+
+function abrirElegirProducto(clienteId){
+  _asegurarModalProducto();
+  const sel = _prProductoSel[clienteId] || {};
+  _prEligiendo = {id:clienteId, cat:sel.cat||'Celulares', marca:sel.marca||'', modelo:sel.modelo||'', busqueda:''};
+  _renderElegirProducto();
+  openModal('modal-elegir-producto');
+}
+
+function _prElegirCategoria(cat){ _prEligiendo.cat=cat; _prEligiendo.marca=''; _prEligiendo.busqueda=''; _renderElegirProducto(); }
+function _prElegirMarca(marca){ _prEligiendo.marca=marca; _renderElegirProducto(); }
+function _prBuscarModelo(txt){ _prEligiendo.busqueda=txt; _renderElegirProducto(true); }
+
+function _prElegirModelo(idx){
+  const e = _prEligiendo; if(!e) return;
+  const modelo = _prModelosVisibles()[idx]; if(!modelo) return;
+  _prProductoSel[e.id] = {cat:e.cat, marca: CAT_CON_MARCA.includes(e.cat)?e.marca:'', modelo};
+  const cont = document.getElementById('prod-btn-'+e.id);
+  if(cont) cont.innerHTML = _prBotonProductoHTML(e.id);
+  closeModal('modal-elegir-producto');
+}
+
+function _prQuitarProducto(){
+  const e = _prEligiendo; if(!e) return;
+  delete _prProductoSel[e.id];
+  const cont = document.getElementById('prod-btn-'+e.id);
+  if(cont) cont.innerHTML = _prBotonProductoHTML(e.id);
+  closeModal('modal-elegir-producto');
+}
+
+function _prModelosVisibles(){
+  const e = _prEligiendo;
+  let lista;
+  if(CAT_CON_MARCA.includes(e.cat)) lista = e.marca ? (_catMarcasDe(e.cat)[e.marca]||[]) : [];
+  else lista = (Array.isArray(catalogoProductos[e.cat])?catalogoProductos[e.cat]:[]).map(_modeloNombre);
+  const q = (e.busqueda||'').trim().toLowerCase();
+  return q ? lista.filter(m=>m.toLowerCase().includes(q)) : lista;
+}
+
+function _renderElegirProducto(soloModelos){
+  const e = _prEligiendo; if(!e) return;
+  const conMarca = CAT_CON_MARCA.includes(e.cat);
+  const etiqueta = t => `<div style="font-size:11px;font-weight:700;letter-spacing:0.6px;color:var(--muted);margin:12px 0 6px">${t}</div>`;
+  const modelos = _prModelosVisibles();
+  const modelosHTML = (conMarca && !e.marca)
+    ? `<div style="font-size:13px;color:var(--muted)">Elige una marca.</div>`
+    : (modelos.length
+      ? `<div style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);max-height:40vh;overflow-y:auto">${modelos.map((m,i)=>`<button type="button" onclick="_prElegirModelo(${i})" style="display:flex;width:100%;align-items:center;justify-content:space-between;padding:12px;border:0;${i?'border-top:1px solid var(--border);':''}background:transparent;color:var(--text);font-size:14px;font-weight:${m===e.modelo?'700':'400'};cursor:pointer;text-align:left">${esc(m)}${m===e.modelo?'<span style="color:var(--accent)">✓</span>':''}</button>`).join('')}</div>`
+      : `<div style="font-size:13px;color:var(--muted)">${e.busqueda?'Sin coincidencias.':'Sin modelos en el catálogo.'}</div>`);
+  if(soloModelos){
+    const l = document.getElementById('elegir-producto-modelos'); if(l){ l.innerHTML = modelosHTML; return; }
+  }
+  const cats = CAT_PRODUCTOS_FIJOS.map(cat=>{
+    const act = cat===e.cat;
+    return `<button type="button" onclick="_prElegirCategoria(${jsArg(cat)})" style="padding:10px 4px;border-radius:10px;border:${act?'2px solid var(--accent)':'1px solid var(--border)'};background:${act?'rgba(88,166,255,0.12)':'var(--surface2)'};color:${act?'var(--accent)':'var(--text)'};font-size:12px;font-weight:${act?'700':'600'};cursor:pointer"><div style="font-size:18px">${CAT_PRODUCTOS_ICONS[cat]||'📦'}</div>${cat}</button>`;
+  }).join('');
+  let marcasHTML = '';
+  if(conMarca){
+    const marcas = Object.keys(_catMarcasDe(e.cat)).sort((a,b)=>a.localeCompare(b));
+    marcasHTML = etiqueta('2 · MARCA') + (marcas.length
+      ? `<div style="display:flex;flex-wrap:wrap;gap:6px">${marcas.map(m=>{const act=m===e.marca;return `<button type="button" onclick="_prElegirMarca(${jsArg(m)})" style="padding:7px 13px;border-radius:18px;border:${act?'0':'1px solid var(--border)'};background:${act?'var(--accent)':'var(--surface2)'};color:${act?'#0d1117':'var(--text)'};font-size:13px;font-weight:${act?'700':'600'};cursor:pointer">${esc(m)}</button>`;}).join('')}</div>`
+      : `<div style="font-size:13px;color:var(--muted)">Sin marcas en el catálogo de ${esc(e.cat)}.</div>`);
+  }
+  document.getElementById('elegir-producto-cont').innerHTML =
+    etiqueta('1 · CATEGORÍA') + `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">${cats}</div>`
+    + marcasHTML
+    + etiqueta(conMarca?'3 · MODELO':'2 · MODELO')
+    + ((conMarca && !e.marca) ? '' : `<input type="text" placeholder="🔍 Buscar modelo" value="${esc(e.busqueda||'')}" oninput="_prBuscarModelo(this.value)" style="width:100%;box-sizing:border-box;font-size:13px;padding:8px 10px;margin-bottom:6px">`)
+    + `<div id="elegir-producto-modelos">${modelosHTML}</div>`
+    + `<div class="modal-footer">${_prProductoSel[e.id]?`<button class="btn-outline-sm" onclick="_prQuitarProducto()">Quitar producto</button>`:''}<button class="btn-gold" style="flex:2" onclick="closeModal('modal-elegir-producto')">Cancelar</button></div>`;
 }
 
 // Texto completo del producto elegido, o '' si falta algo
 function _prProductoElegido(clienteId){
-  const cat = document.getElementById('tipoprod-'+clienteId)?.value || '';
-  const modelo = document.getElementById('modelo-'+clienteId)?.value || '';
-  if(!cat || !modelo) return '';
-  const marca = CAT_CON_MARCA.includes(cat) ? (document.getElementById('marca-'+clienteId)?.value || '') : '';
-  return _descripcionProducto(cat, marca, modelo);
+  const sel = _prProductoSel[clienteId];
+  if(!sel || !sel.cat || !sel.modelo) return '';
+  return _descripcionProducto(sel.cat, sel.marca||'', sel.modelo);
 }
 
 function openMensajesPredeterminados(){
@@ -7987,13 +8078,8 @@ function openMsgPredEditor(cat){
   const advPRTxt = document.getElementById('msgpred-cuerpo-pr-adv');
   if(advPRTxt) advPRTxt.value = data.cuerpoPRAdv || '';
 
-  // Cargar estado de "Opciones avanzadas" para PR aprobadas
-  const advPRTog = document.getElementById('adv-pr-toggle');
-  const advPRPanel = document.getElementById('adv-pr-panel');
-  if(advPRTog){
-    if(data.advPR){advPRTog.classList.add('on');advPRPanel.style.display='block'}
-    else {advPRTog.classList.remove('on');advPRPanel.style.display='none'}
-  }
+  // Modo de envío de PR aprobadas
+  cambiarModoPR(!!data.advPR);
 
   // Construir tabs según la categoría
   const subtipos = MSGPRED_SUBTIPOS[cat] || [];
@@ -8020,9 +8106,10 @@ function openMsgPredEditor(cat){
     macroTextarea.placeholder = 'Ej. Tienes [macropesos] disponibles';
   }
 
-  // Reset panel otras configuraciones
-  document.getElementById('otras-config-panel').style.display = 'none';
-  document.getElementById('otras-arrow').textContent = '▼';
+  // Reset panel otras configuraciones (en PR aprobadas se abre, porque ahí está el paso 4)
+  const abrirOtras = cat==='pr-aprobadas';
+  document.getElementById('otras-config-panel').style.display = abrirOtras ? 'block' : 'none';
+  document.getElementById('otras-arrow').textContent = abrirOtras ? '▲' : '▼';
   // Activar el primer subtipo disponible
   _msgPredTabExtra = subtipos[0]?.key || 'macro';
   cambiarTabExtra(_msgPredTabExtra);
@@ -8077,12 +8164,25 @@ function insertarPlaceholder(targetId, placeholder){
   actualizarVistaPreviaMsgPred();
 }
 
-function toggleAvanzadasPR(){
+// Modo de envío de PR aprobadas: Básico o Con producto (antes "Opciones avanzadas").
+// Cada modo conserva su propio texto.
+function cambiarModoPR(conProducto){
   const tog = document.getElementById('adv-pr-toggle');
-  const panel = document.getElementById('adv-pr-panel');
-  tog.classList.toggle('on');
-  panel.style.display = tog.classList.contains('on') ? 'block' : 'none';
+  tog.classList.toggle('on', !!conProducto);
+  document.getElementById('adv-pr-panel').style.display = conProducto ? 'block' : 'none';
+  document.getElementById('pr-basico-panel').style.display = conProducto ? 'none' : 'block';
+  const activo = 'background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,0.25)';
+  const inactivo = 'background:transparent;color:var(--muted)';
+  document.getElementById('modo-pr-basico').style.cssText += ';' + (conProducto ? inactivo : activo);
+  document.getElementById('modo-pr-producto').style.cssText += ';' + (conProducto ? activo : inactivo);
+  document.getElementById('modo-pr-aviso').innerHTML = conProducto
+    ? 'ℹ️ Al enviar te pedirá <strong>Línea de crédito</strong>, <strong>Enganche</strong> y el <strong>Producto</strong> del catálogo.'
+    : 'ℹ️ Al enviar te pedirá <strong>Línea de crédito</strong>.';
   actualizarVistaPreviaMsgPred();
+}
+
+function toggleAvanzadasPR(){
+  cambiarModoPR(!document.getElementById('adv-pr-toggle').classList.contains('on'));
 }
 
 function actualizarVistaPreviaMsgPred(){
@@ -8138,7 +8238,12 @@ function actualizarVistaPreviaMsgPred(){
   if(!saludo && !lugar && !cuerpoFinal && !cuerpoExtraFinal){
     previewEl.innerHTML = `<span style="color:var(--muted);font-style:italic">El mensaje aparecerá aquí conforme escribas...</span>`;
   } else {
-    previewEl.innerHTML = esc(mensaje).replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>');
+    // Lo que la app llena sola se resalta en amarillo
+    let html = esc(mensaje).replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>');
+    [nombreEjemplo, '$5,000.00', '$10,000.00', '$2,000.00', 'Celular Samsung Galaxy A15'].forEach(v=>{
+      html = html.split(esc(v)).join(`<mark style="background:#fff1b8;color:#111b21;border-radius:3px;padding:0 2px">${esc(v)}</mark>`);
+    });
+    previewEl.innerHTML = html + `<div style="font-size:11px;color:var(--muted);margin-top:8px">Lo resaltado lo llena la app con los datos de cada cliente.</div>`;
   }
 }
 
@@ -8757,11 +8862,7 @@ function renderListaMasivos(pool){
               <input type="number" id="linea-${c.id}" placeholder="Línea $" inputmode="decimal" min="0" step="100" style="font-size:12px;padding:5px 7px;flex:1;min-width:80px">
               <input type="number" id="enganche-${c.id}" placeholder="Enganche $" inputmode="decimal" min="0" step="100" style="font-size:12px;padding:5px 7px;flex:1;min-width:80px">
             </div>
-            <div style="display:flex;gap:4px;margin-top:3px;flex-wrap:wrap">
-              <select id="tipoprod-${c.id}" onchange="_prCambioCategoria(${jsArg(c.id)})" style="font-size:12px;padding:5px 7px;flex:1;min-width:90px"><option value="">Categoría</option>${_buildTiposProductoOptions()}</select>
-              <select id="marca-${c.id}" onchange="_prCambioMarca(${jsArg(c.id)})" style="font-size:12px;padding:5px 7px;flex:1;min-width:90px;display:none"><option value=""></option></select>
-              <select id="modelo-${c.id}" style="font-size:12px;padding:5px 7px;flex:1;min-width:90px"><option value="">Modelo</option></select>
-            </div>`;
+            <div id="prod-btn-${c.id}" style="margin-top:4px">${_prBotonProductoHTML(c.id)}</div>`;
           }
         } else if(esPorFinalizar){
           // Por finalizar: muestra SL + 2 inputs (macropesos del cliente + línea manual)
@@ -8777,8 +8878,8 @@ function renderListaMasivos(pool){
             ${infoSecundaria}
             ${datoExtra}
           </div>
-          <button class="icon-btn" style="background:#25D366;color:white;border-color:#25D366;padding:7px 9px;flex-shrink:0;font-size:14px" onclick="enviarWhatsAppPersonalizado(${jsArg(c.id)})" title="Enviar por WhatsApp">📱</button>
-          <button class="icon-btn" style="padding:7px 9px;flex-shrink:0;font-size:13px" onclick="confirmarMarcarPersonalizado(${jsArg(c.id)})" title="Marcar como enviado">✓</button>
+          <button class="icon-btn" style="width:44px;height:38px;padding:0;flex-shrink:0;font-size:16px;display:flex;align-items:center;justify-content:center" onclick="confirmarMarcarPersonalizado(${jsArg(c.id)})" title="Ya lo envié" aria-label="Ya lo envié">✓</button>
+          <button class="icon-btn" style="width:44px;height:38px;padding:0;margin-left:6px;flex-shrink:0;font-size:16px;display:flex;align-items:center;justify-content:center;background:rgba(37,211,102,0.14);color:#25D366;border-color:rgba(37,211,102,0.55)" onclick="enviarWhatsAppPersonalizado(${jsArg(c.id)})" title="Abrir WhatsApp" aria-label="Abrir WhatsApp">💬</button>
         </div>`;
       }).join('')}
     </div>`;
