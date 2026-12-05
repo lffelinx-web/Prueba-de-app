@@ -8211,7 +8211,7 @@ function actualizarVistaPreviaMsgPred(){
   const otrasAbierto = document.getElementById('otras-config-panel').style.display !== 'none';
   let cuerpoExtra = '';
   let labelTipo = '— Promociones';
-  const nombreEjemplo = 'Juan Pérez';
+  const nombreEjemplo = _msgPredCatActual==='prospectos' ? '' : 'Juan Pérez';
   if(otrasAbierto){
     if(_msgPredTabExtra==='macro'){
       cuerpoExtra = cuerpoMacro;
@@ -8239,7 +8239,9 @@ function actualizarVistaPreviaMsgPred(){
   const cuerpoExtraFinal = reemplazar(cuerpoExtra);
 
   const partes = [];
-  if(saludo.trim()) partes.push(`${saludo}*${nombreEjemplo}*`);
+  const _sinNombre = _msgPredCatActual==='prospectos';
+  if(_sinNombre){ if(saludo.trim()) partes.push(saludo.trim()); }
+  else if(saludo.trim()) partes.push(`${saludo}*${nombreEjemplo}*`);
   else partes.push(`*${nombreEjemplo}*`);
   if(lugar.trim()) partes.push(lugar);
   if(cuerpoFinal.trim()) partes.push(cuerpoFinal);
@@ -8251,7 +8253,7 @@ function actualizarVistaPreviaMsgPred(){
   } else {
     // Lo que la app llena sola se resalta en amarillo
     let html = esc(mensaje).replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>');
-    [nombreEjemplo, '$5,000.00', '$10,000.00', '$2,000.00', 'Celular Samsung Galaxy A15'].forEach(v=>{
+    [nombreEjemplo, '$5,000.00', '$10,000.00', '$2,000.00', 'Celular Samsung Galaxy A15'].filter(Boolean).forEach(v=>{
       html = html.split(esc(v)).join(`<mark style="background:#fff1b8;color:#111b21;border-radius:3px;padding:0 2px">${esc(v)}</mark>`);
     });
     previewEl.innerHTML = html + `<div style="font-size:11px;color:var(--muted);margin-top:8px">Lo resaltado lo llena la app con los datos de cada cliente.</div>`;
@@ -8382,7 +8384,9 @@ function construirMensajePred(cat, cliente, tipo, montoLinea, montoEnganche, ext
   }
   else if(tipo==='porfinalizar') cuerpoExtra = data.cuerpoMacro || ''; // En porfinalizar, "cuerpoMacro" sirve como cuerpo de Promociones extra
 
-  const nombreCorto = _primerNombreApellido(cliente.nombre || '');
+  // A los prospectos sin verificar no se les escribe por su nombre
+  const sinNombre = cat==='prospectos';
+  const nombreCorto = sinNombre ? '' : _primerNombreApellido(cliente.nombre || '');
   const macroNum = parseFloat(cliente.macropesos)||0;
   const tieneMacropesos = macroNum>0;
   const macro = `$${macroNum.toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
@@ -8425,7 +8429,8 @@ function construirMensajePred(cat, cliente, tipo, montoLinea, montoEnganche, ext
   const nombreNegritas = `*${nombreCorto}*`;
 
   const partes = [];
-  if(saludo.trim()) partes.push(`${saludo}${nombreNegritas}`);
+  if(sinNombre){ if(saludo.trim()) partes.push(saludo.trim()); }
+  else if(saludo.trim()) partes.push(`${saludo}${nombreNegritas}`);
   else partes.push(nombreNegritas);
   if(lugar.trim()) partes.push(lugar);
   if(cuerpoFinal.trim()) partes.push(cuerpoFinal);

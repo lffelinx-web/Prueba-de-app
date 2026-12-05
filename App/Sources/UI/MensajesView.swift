@@ -608,7 +608,7 @@ struct ListaEnvioView: View {
         case .macropesos, .promociones:
             break
         }
-        let mensaje = Mensajes.predeterminado(plantilla, cliente: c, cuerpo: tipo, extras: extras)
+        let mensaje = Mensajes.predeterminado(plantilla, cliente: c, cuerpo: tipo, extras: extras, conNombre: categoria != .prospectos)
         if let url = WhatsApp.url(c.tel, mensaje: mensaje) { openURL(url) }
     }
 }

@@ -220,6 +220,13 @@ struct EditorMensajeView: View {
                     Text("Con opciones avanzadas, al enviar se captura línea, enganche y el producto del catálogo. [producto] se escribe completo, por ejemplo \"Celular Samsung Galaxy A15\".")
                 }
                 .seccionTema()
+            case .prospectos:
+                Section {
+                    Label("A los prospectos sin verificar no se les escribe por su nombre: el saludo va solo.", systemImage: "person.crop.circle.badge.questionmark")
+                        .font(.footnote)
+                        .foregroundStyle(Tema.apagado)
+                }
+                .seccionTema()
             default:
                 EmptyView()
             }
@@ -232,7 +239,7 @@ struct EditorMensajeView: View {
                     .pickerStyle(.segmented)
                 }
                 VistaPrevia(mensaje: Mensajes.predeterminado(mensaje, cliente: clienteEjemplo, cuerpo: vista, extras: ExtrasMensaje(
-                    lineaCredito: "10000", enganche: "2000", producto: "Celular Samsung Galaxy A15")))
+                    lineaCredito: "10000", enganche: "2000", producto: "Celular Samsung Galaxy A15"), conNombre: categoria != .prospectos))
             }
             .listRowBackground(Color.clear)
             if !error.isEmpty {

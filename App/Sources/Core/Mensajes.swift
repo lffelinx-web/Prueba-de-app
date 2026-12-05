@@ -224,7 +224,8 @@ enum Mensajes {
         return armar(saludo: plantilla.saludo, lugar: plantilla.lugar, nombre: nombre, cuerpos: [final])
     }
 
-    static func predeterminado(_ plantilla: MensajePredeterminado, cliente: Cliente, cuerpo tipo: CuerpoMensaje, extras: ExtrasMensaje = ExtrasMensaje()) -> String {
+    /// `conNombre: false` (prospects not verified yet): no client name anywhere in the message.
+    static func predeterminado(_ plantilla: MensajePredeterminado, cliente: Cliente, cuerpo tipo: CuerpoMensaje, extras: ExtrasMensaje = ExtrasMensaje(), conNombre: Bool = true) -> String {
         let extra: String
         switch tipo {
         case .promociones: extra = ""
@@ -235,7 +236,7 @@ enum Mensajes {
                 ? plantilla.cuerpoPRAdv : plantilla.cuerpoPR
         }
 
-        let nombre = primerNombreApellido(cliente.nombre)
+        let nombre = conNombre ? primerNombreApellido(cliente.nombre) : ""
         let macro = cliente.macropesos ?? 0
         let linea = Dinero.texto(extras.lineaCredito.flatMap { Double($0) } ?? 0)
         let enganche = Dinero.texto(extras.enganche.flatMap { Double($0) } ?? 0)
@@ -263,7 +264,14 @@ enum Mensajes {
 
     /// Greeting + bold name, place, then each non-empty body, separated by blank lines.
     static func armar(saludo: String, lugar: String, nombre: String, cuerpos: [String]) -> String {
-        var partes = [saludo.trimmingCharacters(in: .whitespaces).isEmpty ? "*\(nombre)*" : "\(saludo)*\(nombre)*"]
+        var partes: [String] = []
+        if nombre.isEmpty {
+            // No name: the greeting goes alone.
+            let solo = saludo.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !solo.isEmpty { partes.append(solo) }
+        } else {
+            partes.append(saludo.trimmingCharacters(in: .whitespaces).isEmpty ? "*\(nombre)*" : "\(saludo)*\(nombre)*")
+        }
         if !lugar.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { partes.append(lugar) }
         partes += cuerpos.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         return partes.joined(separator: "\n\n")

@@ -209,6 +209,18 @@ final class MensajesTests: XCTestCase {
         XCTAssertEqual(texto, "*Ana Ruiz*\n\nPromoción especial")
     }
 
+    func testProspectoSinNombre() {
+        var plantilla = MensajePredeterminado()
+        plantilla.saludo = "¡Hola! 👋 "
+        plantilla.lugar = "Te escribimos de *Macropay*."
+        plantilla.cuerpo = "Tenemos promociones para ti, [nombre del cliente]"
+        let cliente = Cliente(raw: ["id": "1", "nombre": "ANA RUIZ"])
+        let texto = Mensajes.predeterminado(plantilla, cliente: cliente, cuerpo: .promociones, conNombre: false)
+        XCTAssertFalse(texto.lowercased().contains("ana"), texto)
+        XCTAssertTrue(texto.hasPrefix("¡Hola! 👋\n\nTe escribimos"), texto)
+        XCTAssertTrue(Mensajes.predeterminado(plantilla, cliente: cliente, cuerpo: .promociones).contains("*Ana Ruiz*"))
+    }
+
     func testPRAvanzadaConProducto() {
         var plantilla = MensajePredeterminado()
         plantilla.cuerpoPR = "Tu solicitud fue aprobada por [linea de crédito]"
