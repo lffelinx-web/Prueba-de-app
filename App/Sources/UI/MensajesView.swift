@@ -234,7 +234,7 @@ struct ListaEnvioView: View {
     }
 
     private func recargar() {
-        let resultado = Envios.lista(categoria, cuerpo: cuerpoEnvio, en: store.clientes, dias: store.diasBloqueo)
+        let resultado = Envios.lista(categoria, cuerpo: cuerpoEnvio, en: store.clientes, dias: store.diasBloqueo, personalizado: !masivos)
         ids = resultado.contactos.map(\.id)
         bloqueados = resultado.bloqueados
         deseleccionados = []

@@ -137,7 +137,8 @@ enum Envios {
     }
 
     /// The contacts of a message list, in random order, and how many were left out as blocked.
-    static func lista(_ categoria: CategoriaMensaje, cuerpo: CuerpoMensaje, en clientes: [Cliente], dias: DiasBloqueo) -> (contactos: [Cliente], bloqueados: Int) {
+    /// `personalizado`: the personalized "Prospectos" list leaves out verified prospects, who have their own list.
+    static func lista(_ categoria: CategoriaMensaje, cuerpo: CuerpoMensaje, en clientes: [Cliente], dias: DiasBloqueo, personalizado: Bool = false) -> (contactos: [Cliente], bloqueados: Int) {
         let enAtraso = Set(clientes.filter { $0.estatus == .atraso }.map(\.id))
         var base: [Cliente]
         switch categoria {
@@ -152,6 +153,7 @@ enum Envios {
             }
         case .prospectos:
             base = clientes.filter { $0.categoria == .prospectos && !$0.inhabilitado && $0.estatus != .atraso && !enAtraso.contains($0.refDeId ?? "") }
+            if personalizado { base = base.filter { !$0.verificado } }
         case .prospectosVerificados:
             base = clientes.filter { $0.categoria == .prospectos && !$0.inhabilitado && $0.verificado && $0.estatus != .atraso }
         case .prAprobadas:

@@ -268,6 +268,15 @@ final class EnviosTests: XCTestCase {
         XCTAssertEqual(Envios.bloqueados(.prospectos, en: lista, dias: Envios.DiasBloqueo()).map(\.id), ["a"])
     }
 
+    func testProspectosPersonalizadosSinVerificados() {
+        let lista = [
+            Cliente(raw: ["id": "a", "nombre": "Ana", "tel": "1111111111", "categoria": "prospectos", "tieneWA": true]),
+            Cliente(raw: ["id": "b", "nombre": "Beto", "tel": "2222222222", "categoria": "prospectos", "tieneWA": true, "verificado": true]),
+        ]
+        XCTAssertEqual(Set(Envios.lista(.prospectos, cuerpo: .promociones, en: lista, dias: Envios.DiasBloqueo()).contactos.map(\.id)), ["a", "b"])
+        XCTAssertEqual(Envios.lista(.prospectos, cuerpo: .promociones, en: lista, dias: Envios.DiasBloqueo(), personalizado: true).contactos.map(\.id), ["a"])
+    }
+
     func testPagosDelDia() {
         let c = Cliente(raw: [
             "id": "1", "nombre": "Ana", "categoria": "activos", "semanas": "13",

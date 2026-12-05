@@ -1802,7 +1802,7 @@ body.light #screen-lock{background:radial-gradient(ellipse at 30% 60%,#d0dcea,#f
           <div style="font-size:22px">🎯</div>
           <div style="flex:1">
             <div style="font-weight:600;font-size:14px;color:var(--text)">Prospectos</div>
-            <div style="font-size:12px;color:var(--muted)">Mensaje para todos los prospectos</div>
+            <div style="font-size:12px;color:var(--muted)">Prospectos sin verificar · no se usa su nombre</div>
           </div>
           <div style="color:var(--muted)">›</div>
         </div>
@@ -8472,7 +8472,7 @@ function openEnvioCategoria(tipo){
     {cat:'sinrenovar',label:'Clientes sin renovar',desc:'Créditos no renovados',icon:'🔄'},
     {cat:'porfinalizar',label:'Clientes por finalizar',desc:'Restan 5 semanas o menos',icon:'⏳'},
     {cat:'pr-aprobadas',label:'PR aprobadas',desc:'Clientes con PR aprobada',icon:'✅'},
-    {cat:'prospectos',label:'Prospectos',desc:'Todos los posibles clientes',icon:'🎯'},
+    {cat:'prospectos',label:'Prospectos',desc:'Prospectos sin verificar (sin nombre)',icon:'🎯'},
     {cat:'prospectos-verificados',label:'Prospectos verificados',desc:'Solo prospectos marcados como verificados',icon:'✓'}
   ];
 
@@ -8601,6 +8601,8 @@ function _buildMasivosPool(cat){
     }
   } else if(cat==='prospectos'){
     pool=clientes.filter(c=>c.categoria==='prospectos'&&!c.inhabilitado&&(c.estatus||'al-corriente')!=='atraso'&&!idsEnAtraso.has(c.refDeId));
+    // En personalizados, los verificados tienen su propia lista (y a ellos sí se les escribe por su nombre)
+    if(_envioTipoActual==='personalizados') pool=pool.filter(c=>c.verificado!==true);
   } else if(cat==='prospectos-verificados'){
     pool=clientes.filter(c=>c.categoria==='prospectos'&&!c.inhabilitado&&c.verificado===true&&(c.estatus||'al-corriente')!=='atraso');
   } else if(cat==='pr-aprobadas'){
