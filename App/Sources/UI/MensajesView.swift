@@ -154,7 +154,7 @@ struct ListaEnvioView: View {
         .fondoTema()
         .navigationTitle(tituloCorto)
         .navigationBarTitleDisplayMode(.inline)
-        .modifier(BuscadorOpcional(activo: masivos && categoria == .prospectos, texto: $busqueda))
+        .modifier(BuscadorOpcional(activo: categoria == .prospectos, texto: $busqueda))
         .onChange(of: busqueda) { _, _ in pagina = 0 }
         .onAppear { if !cargado { recargar() } }
         .confirmacion($confirmacion)

@@ -1797,6 +1797,16 @@ body.light #screen-lock{background:radial-gradient(ellipse at 30% 60%,#d0dcea,#f
           <div style="color:var(--muted)">›</div>
         </div>
       </button>
+      <button class="btn-detail" style="justify-content:flex-start;padding:14px;text-align:left" onclick="closeModal('modal-msgpred-cat');setTimeout(()=>openMsgPredEditor('prospectos'),50)">
+        <div style="display:flex;align-items:center;gap:12px;width:100%">
+          <div style="font-size:22px">🎯</div>
+          <div style="flex:1">
+            <div style="font-weight:600;font-size:14px;color:var(--text)">Prospectos</div>
+            <div style="font-size:12px;color:var(--muted)">Mensaje para todos los prospectos</div>
+          </div>
+          <div style="color:var(--muted)">›</div>
+        </div>
+      </button>
       <button class="btn-detail" style="justify-content:flex-start;padding:14px;text-align:left" onclick="closeModal('modal-msgpred-cat');setTimeout(()=>openMsgPredEditor('prospectos-verificados'),50)">
         <div style="display:flex;align-items:center;gap:12px;width:100%">
           <div style="font-size:22px">✓</div>
@@ -8063,6 +8073,7 @@ function openMsgPredEditor(cat){
     'sinrenovar': '🔄 Clientes sin renovar',
     'porfinalizar': '⏳ Clientes por finalizar',
     'pr-aprobadas': '✅ PR aprobadas',
+    'prospectos': '🎯 Prospectos',
     'prospectos-verificados': '✓ Prospectos verificados'
   };
   document.getElementById('msgpred-title').textContent = labels[cat] || 'Configurar plantilla';
@@ -8456,6 +8467,7 @@ function openEnvioCategoria(tipo){
     {cat:'sinrenovar',label:'Clientes sin renovar',desc:'Créditos no renovados',icon:'🔄'},
     {cat:'porfinalizar',label:'Clientes por finalizar',desc:'Restan 5 semanas o menos',icon:'⏳'},
     {cat:'pr-aprobadas',label:'PR aprobadas',desc:'Clientes con PR aprobada',icon:'✅'},
+    {cat:'prospectos',label:'Prospectos',desc:'Todos los posibles clientes',icon:'🎯'},
     {cat:'prospectos-verificados',label:'Prospectos verificados',desc:'Solo prospectos marcados como verificados',icon:'✓'}
   ];
 

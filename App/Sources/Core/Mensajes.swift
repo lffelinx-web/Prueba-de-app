@@ -125,9 +125,9 @@ enum CategoriaMensaje: String, CaseIterable, Identifiable {
     }
 
     /// Categories with a configurable template.
-    static let conPlantilla: [CategoriaMensaje] = [.sinrenovar, .porfinalizar, .prAprobadas, .prospectosVerificados]
+    static let conPlantilla: [CategoriaMensaje] = [.sinrenovar, .porfinalizar, .prAprobadas, .prospectos, .prospectosVerificados]
     static let masivos: [CategoriaMensaje] = [.prAprobadas, .prospectos, .sinrenovar, .porfinalizar]
-    static let personalizados: [CategoriaMensaje] = [.sinrenovar, .porfinalizar, .prAprobadas, .prospectosVerificados]
+    static let personalizados: [CategoriaMensaje] = [.sinrenovar, .porfinalizar, .prAprobadas, .prospectos, .prospectosVerificados]
 
     /// Key into the per-category blocking days configured by the administrator.
     /// Verified prospects share the prospects' days.
