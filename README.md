@@ -1,6 +1,52 @@
 # Centro de datos
 
-App nativa para iPhone (Swift + SwiftUI) de Centro de datos, el sistema de cartera de créditos que hoy funciona como web app. Usa la **misma base de datos de Firebase** que la versión web, así que las dos se pueden usar a la vez.
+**App de iPhone para llevar la cartera de créditos de un negocio: clientes, pagos de la semana, atrasos y recordatorios por WhatsApp.**
+
+Centro de datos ayuda a un negocio que vende a crédito a saber, cada día, quién tiene que pagar, quién va atrasado y a quién hay que escribirle. Es la versión nativa para iPhone de una web app que el negocio ya usaba, y trabaja sobre la misma base de datos, así que el equipo puede usar las dos al mismo tiempo sin perder información.
+
+**Para quién:** negocios que dan crédito o cobran en pagos semanales y hoy llevan el control en hojas de cálculo, libretas o mensajes sueltos.
+
+**Qué hace:**
+
+- Muestra en la pantalla de inicio los pagos de hoy, los atrasos, las liquidaciones de la semana y los clientes en seguimiento.
+- Guarda la ficha completa de cada cliente con búsqueda y filtros, y avisa si alguien intenta sacar un segundo crédito.
+- Prepara recordatorios de pago y mensajes masivos de WhatsApp con plantillas, y deja en pausa a quien ya recibió uno hace poco.
+- Controla quién entra y qué puede hacer: usuarios con rol de administrador o asesor, PIN, Face ID y bloqueo por inactividad.
+- Registra cada cambio en una bitácora de auditoría y exporta la información a Excel o CSV.
+
+<!--
+## Capturas
+
+Agrega aquí 3 o 4 capturas o un GIF corto con datos de prueba (nunca con clientes reales): la pantalla de inicio, la ficha de un cliente, la lista de pagos y un recordatorio de WhatsApp.
+Por ejemplo, guarda las imágenes en docs/capturas/ y quita este comentario:
+
+| Inicio | Ficha de cliente | Pagos | Recordatorio |
+| --- | --- | --- | --- |
+| ![Inicio](docs/capturas/inicio.png) | ![Ficha](docs/capturas/ficha.png) | ![Pagos](docs/capturas/pagos.png) | ![Recordatorio](docs/capturas/recordatorio.png) |
+-->
+
+## Tecnologías
+
+- **Swift y SwiftUI**, iOS 17 o posterior.
+- **Firebase Authentication** y **Firebase Realtime Database**, compartidas con la web app.
+- **WhatsApp** con enlaces que abren cada mensaje ya escrito, listo para enviar.
+- **Face ID / Touch ID** (LocalAuthentication) para desbloquear la app.
+- **XcodeGen**, **GitHub Actions** y **fastlane** para compilar, probar y subir a TestFlight sin una Mac propia.
+
+## Cómo probarla
+
+- **Necesitas** un iPhone con iOS 17 o posterior y un usuario dado de alta en el proyecto de Firebase.
+- **Sin Mac:** cada push compila la app en GitHub Actions. Descarga el IPA sin firmar desde la pestaña *Actions* o instala la versión de TestFlight (ver [Compilación](#compilación)).
+- **Con Mac y Xcode:**
+
+  ```bash
+  brew install xcodegen
+  xcodegen generate
+  ```
+
+  Abre `CentroDeDatos.xcodeproj`, elige tu equipo de firma y ejecuta con `⌘R`. Firebase se descarga solo con Swift Package Manager.
+
+---
 
 ## Fases
 
