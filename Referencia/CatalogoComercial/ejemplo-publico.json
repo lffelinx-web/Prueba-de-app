@@ -1,0 +1,62 @@
+{
+  "meta": {
+    "esquema": 1,
+    "version": 3,
+    "publicado": 1765584000000,
+    "totalProductos": 3
+  },
+  "productos": {
+    "cel-motorola-moto-g35": {
+      "id": "cel-motorola-moto-g35",
+      "categoria": "celulares",
+      "marca": "Motorola",
+      "modelo": "Moto G35 5G",
+      "nombre": "Motorola Moto G35 5G",
+      "descripcion": "",
+      "precioContado": 4999,
+      "oferta": {
+        "precioAnterior": 5699,
+        "descuentoPorcentaje": 12
+      },
+      "financiamiento": {
+        "semanas": 52,
+        "enganche": 400,
+        "pagoSemanal": 234,
+        "calculado": true
+      },
+      "disponibilidad": "disponible",
+      "imagenURL": "",
+      "orden": 2
+    },
+    "mot-italika-ds150": {
+      "id": "mot-italika-ds150",
+      "categoria": "motos",
+      "marca": "Italika",
+      "modelo": "DS150",
+      "nombre": "Italika DS150",
+      "descripcion": "",
+      "precioContado": 27999,
+      "financiamiento": {
+        "semanas": 104,
+        "enganche": 2800,
+        "pagoSemanal": 420,
+        "calculado": false
+      },
+      "disponibilidad": "pocasPiezas",
+      "imagenURL": "https://ejemplo.com/ds150.jpg",
+      "orden": 1
+    },
+    "bic-benotto-rodada-26": {
+      "id": "bic-benotto-rodada-26",
+      "categoria": "bicis",
+      "marca": "Benotto",
+      "modelo": "Montaña rodada 26",
+      "nombre": "Benotto Montaña rodada 26",
+      "descripcion": "",
+      "precioContado": 3899,
+      "disponibilidad": "disponible",
+      "imagenURL": "",
+      "orden": 1
+    }
+  }
+}

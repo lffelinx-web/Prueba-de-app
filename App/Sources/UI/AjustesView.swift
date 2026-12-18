@@ -171,6 +171,7 @@ struct AjustesView: View {
                     NavigationLink { UsuariosView() } label: { Label("Usuarios", systemImage: "person.badge.key") }
                     NavigationLink { AsesoresView() } label: { Label("Asesores", systemImage: "person.2") }
                     NavigationLink { CatalogosView() } label: { Label("Catálogos", systemImage: "shippingbox") }
+                    NavigationLink { CatalogoComercialView() } label: { Label("Catálogo comercial", systemImage: "storefront") }
                     NavigationLink { DiasBloqueoView() } label: { Label("Días de bloqueo y enviados", systemImage: "calendar.badge.clock") }
                     NavigationLink { AuditoriaView() } label: { Label("Auditoría", systemImage: "list.bullet.rectangle") }
                     Button { exportarExcel() } label: { Label("Exportar base de datos a Excel", systemImage: "tablecells") }

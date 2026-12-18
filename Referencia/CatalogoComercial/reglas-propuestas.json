@@ -1,0 +1,72 @@
+{
+  "rules": {
+    "catalogo_comercial_publico": {
+      ".read": true,
+      ".write": "auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin'",
+      "productos": {
+        "$id": {
+          ".validate": "$id.matches(/^[a-z0-9-]{1,80}$/) && newData.hasChildren(['id', 'categoria', 'marca', 'modelo', 'nombre', 'descripcion', 'precioContado', 'disponibilidad', 'imagenURL', 'orden']) && newData.child('id').val() === $id",
+          "id": { ".validate": "newData.isString()" },
+          "categoria": { ".validate": "newData.isString() && newData.val().matches(/^(celulares|pantallas|motos|bicis|otros)$/)" },
+          "marca": { ".validate": "newData.isString() && newData.val().length <= 60" },
+          "modelo": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120" },
+          "nombre": { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "descripcion": { ".validate": "newData.isString() && newData.val().length <= 1000" },
+          "precioContado": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 2000000" },
+          "disponibilidad": { ".validate": "newData.isString() && newData.val().matches(/^(disponible|pocasPiezas|agotado)$/)" },
+          "imagenURL": { ".validate": "newData.isString() && (newData.val() === '' || newData.val().beginsWith('https://'))" },
+          "orden": { ".validate": "newData.isNumber()" },
+          "oferta": {
+            ".validate": "newData.hasChildren(['precioAnterior', 'descuentoPorcentaje'])",
+            "precioAnterior": { ".validate": "newData.isNumber() && newData.val() > newData.parent().parent().child('precioContado').val()" },
+            "descuentoPorcentaje": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+            "$otro": { ".validate": false }
+          },
+          "financiamiento": {
+            ".validate": "newData.hasChildren(['semanas', 'enganche', 'pagoSemanal', 'calculado'])",
+            "semanas": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 260" },
+            "enganche": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "pagoSemanal": { ".validate": "newData.isNumber() && newData.val() > 0" },
+            "calculado": { ".validate": "newData.isBoolean()" },
+            "$otro": { ".validate": false }
+          },
+          "$otro": { ".validate": false }
+        }
+      },
+      "meta": {
+        ".validate": "newData.hasChildren(['esquema', 'version', 'publicado', 'totalProductos'])",
+        "esquema": { ".validate": "newData.isNumber()" },
+        "version": { ".validate": "newData.isNumber() && (!data.exists() || newData.val() > data.val())" },
+        "publicado": { ".validate": "newData.isNumber()" },
+        "totalProductos": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "$otro": { ".validate": false }
+      },
+      "$otro": { ".validate": false }
+    },
+    "catalogo_comercial_admin": {
+      ".read": "auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin'",
+      ".write": "auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin'",
+      "borradores": {
+        "$id": {
+          ".validate": "$id.matches(/^[a-z0-9-]{1,80}$/) && (!newData.exists() || (newData.child('id').val() === $id && newData.hasChildren(['categoria', 'modelo', 'precioContado'])))"
+        }
+      },
+      "historial": {
+        ".indexOn": ["ts"],
+        "$entrada": {
+          ".validate": "!data.exists() && newData.hasChildren(['ts', 'accion', 'autorUid']) && newData.child('autorUid').val() === auth.uid"
+        }
+      },
+      "publicaciones": {
+        "$p": {
+          ".validate": "!data.exists() && newData.hasChildren(['ts', 'version', 'total', 'autorUid']) && newData.child('autorUid').val() === auth.uid"
+        }
+      },
+      "ajustes": {
+        "ocultarAgotados": { ".validate": "newData.isBoolean()" },
+        "$otro": { ".validate": false }
+      },
+      "$otro": { ".validate": false }
+    }
+  }
+}

@@ -1,0 +1,716 @@
+import FirebaseAuth
+import SwiftUI
+
+/// Ajustes → Administración → Catálogo comercial. Administrators only.
+/// Test version: works on local data until the Firebase rules are approved.
+struct CatalogoComercialView: View {
+    @EnvironmentObject private var store: Store
+
+    var body: some View {
+        if store.esAdmin {
+            ContenidoCatalogoComercial(catalogo: CatalogoComercialStore(
+                fuente: FuenteLocalCatalogo.compartida,
+                autorizado: { [weak tienda = store] in tienda?.esAdmin == true },
+                autor: { [weak tienda = store] in (Auth.auth().currentUser?.uid ?? "", tienda?.usuario?.nombre ?? "Administrador") }))
+        } else {
+            ContentUnavailableView("Solo administradores", systemImage: "lock", description: Text("No tienes acceso al catálogo comercial."))
+                .navigationTitle("Catálogo comercial")
+        }
+    }
+}
+
+private struct ContenidoCatalogoComercial: View {
+    @EnvironmentObject private var store: Store
+    @StateObject private var catalogo: CatalogoComercialStore
+    @State private var categoria: CategoriaComercial?
+    @State private var marca: String?
+    @State private var busqueda = ""
+    @State private var editando: ProductoEditable?
+    @State private var viendoPublicacion = false
+    @State private var confirmacion: Confirmacion?
+
+    init(catalogo: @autoclosure @escaping () -> CatalogoComercialStore) {
+        _catalogo = StateObject(wrappedValue: catalogo())
+    }
+
+    struct ProductoEditable: Identifiable {
+        let id = UUID()
+        let producto: ProductoComercial
+        let nuevo: Bool
+    }
+
+    var body: some View {
+        let lista = catalogo.filtrar(categoria: categoria, marca: marca, busqueda: busqueda)
+        let pendientes = catalogo.diferencia.total
+        List {
+            if catalogo.fuente.esLocal {
+                Section {
+                    Label {
+                        Text("Versión de prueba con datos locales. Los cambios se quedan en este iPhone; nada se envía a Firebase ni al catálogo web.")
+                            .font(Tipo.detalle)
+                    } icon: {
+                        Image(systemName: "flask").foregroundStyle(Tema.advertencia)
+                    }
+                }
+                .listRowBackground(Tema.advertencia.opacity(0.12))
+            }
+
+            Section {
+                filtros
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+
+            Section {
+                if !catalogo.cargado {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else if let error = catalogo.errorCarga {
+                    Text(error).foregroundStyle(Tema.peligro)
+                } else if lista.isEmpty {
+                    Text(busqueda.isEmpty ? "Sin productos en esta vista." : "Sin coincidencias.").foregroundStyle(Tema.apagado)
+                }
+                ForEach(lista) { p in
+                    Button { editando = ProductoEditable(producto: p, nuevo: false) } label: {
+                        FilaProductoComercial(producto: p, estadoWeb: catalogo.estadoWeb(p))
+                    }
+                    .buttonStyle(.plain)
+                    .swipeActions(edge: .trailing) {
+                        Button(p.oferta.activa ? "Quitar oferta" : "Oferta") { accion { try await catalogo.alternarOferta(p.id) } }
+                            .tint(p.oferta.activa ? Tema.apagado : Tema.Seccion.rojo)
+                    }
+                    .swipeActions(edge: .leading) {
+                        ForEach(Disponibilidad.allCases.filter { $0 != p.disponibilidad }) { d in
+                            Button(d.nombre) { accion { try await catalogo.cambiarDisponibilidad(p.id, a: d) } }
+                                .tint(FilaProductoComercial.color(d))
+                        }
+                    }
+                }
+            } header: {
+                Text("\(lista.count) producto\(lista.count == 1 ? "" : "s")")
+            } footer: {
+                Text("Desliza a la izquierda para la oferta y a la derecha para la disponibilidad.")
+            }
+            .seccionTema()
+        }
+        .fondoTema()
+        .searchable(text: $busqueda, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Buscar producto")
+        .navigationTitle("Catálogo comercial")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Menu {
+                        ForEach(CategoriaComercial.allCases) { c in
+                            Button { editando = ProductoEditable(producto: catalogo.nuevoProducto(categoria: c), nuevo: true) } label: {
+                                Label(c.nombre, systemImage: c.icono)
+                            }
+                        }
+                    } label: { Label("Nuevo producto", systemImage: "plus") }
+                    NavigationLink { HistorialCatalogoView(catalogo: catalogo) } label: {
+                        Label("Historial de cambios", systemImage: "clock.arrow.circlepath")
+                    }
+                    Toggle(isOn: Binding(get: { catalogo.estado.ajustes.ocultarAgotados }, set: { valor in
+                        var a = catalogo.estado.ajustes
+                        a.ocultarAgotados = valor
+                        accion { try await catalogo.guardarAjustes(a) }
+                    })) {
+                        Label("Ocultar agotados en la web", systemImage: "eye.slash")
+                    }
+                    if catalogo.fuente.esLocal {
+                        Divider()
+                        Button(role: .destructive) {
+                            confirmacion = Confirmacion(titulo: "Restablecer datos de prueba", mensaje: "Se borran los cambios hechos en esta versión de prueba.", boton: "Restablecer", destructivo: true) {
+                                accion { try await catalogo.restablecerPrueba() }
+                            }
+                        } label: { Label("Restablecer datos de prueba", systemImage: "arrow.counterclockwise") }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("Opciones del catálogo")
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if catalogo.cargado {
+                Button { viendoPublicacion = true } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: pendientes == 0 ? "checkmark.seal" : "eye")
+                        Text(pendientes == 0 ? "Todo publicado · Ver catálogo" : "\(pendientes) cambio\(pendientes == 1 ? "" : "s") sin publicar · Revisar")
+                            .font(.system(size: 15, weight: .semibold))
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                    }
+                    .foregroundStyle(pendientes == 0 ? Tema.texto : .white)
+                    .padding(.horizontal, 16)
+                    .frame(height: 50)
+                    .background(pendientes == 0 ? AnyShapeStyle(Tema.superficie) : AnyShapeStyle(Tema.acento), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Tema.borde, lineWidth: pendientes == 0 ? 1 : 0))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+            }
+        }
+        .toolbar(.hidden, for: .tabBar)
+        .task { if !catalogo.cargado { await catalogo.cargar() } }
+        .onChange(of: categoria) { _, _ in marca = nil }
+        .sheet(item: $editando) { e in
+            EditorProductoComercial(catalogo: catalogo, inicial: e.producto, nuevo: e.nuevo, marcasSugeridas: catalogo.marcas(de: e.producto.categoria))
+                .capaDeEstado()
+        }
+        .sheet(isPresented: $viendoPublicacion) {
+            PublicacionCatalogoView(catalogo: catalogo).capaDeEstado()
+        }
+        .confirmacion($confirmacion)
+    }
+
+    private var filtros: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    chip("Todas", icono: "square.grid.2x2", cuenta: catalogo.cuenta(nil), activo: categoria == nil) { categoria = nil }
+                    ForEach(CategoriaComercial.allCases) { c in
+                        chip(c.nombre, icono: c.icono, cuenta: catalogo.cuenta(c), activo: categoria == c) { categoria = c }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            let marcas = catalogo.marcas(de: categoria)
+            if categoria != nil, !marcas.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        chipMarca("Todas las marcas", activo: marca == nil) { marca = nil }
+                        ForEach(marcas, id: \.self) { m in chipMarca(m, activo: marca == m) { marca = m } }
+                    }
+                    .padding(.horizontal, 16)
+                }
+            }
+        }
+    }
+
+    private func chip(_ titulo: String, icono: String, cuenta: Int, activo: Bool, accion: @escaping () -> Void) -> some View {
+        Button(action: accion) {
+            HStack(spacing: 6) {
+                Image(systemName: icono).font(.system(size: 13, weight: .semibold))
+                Text(titulo).font(.system(size: 14, weight: activo ? .bold : .semibold))
+                Text("\(cuenta)").font(.system(size: 12, weight: .semibold)).foregroundStyle(activo ? Color.white.opacity(0.85) : Tema.apagado)
+            }
+            .foregroundStyle(activo ? .white : Tema.texto)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(activo ? Tema.acento : Tema.superficie, in: Capsule())
+            .overlay(Capsule().stroke(activo ? .clear : Tema.borde, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(activo ? .isSelected : [])
+    }
+
+    private func chipMarca(_ titulo: String, activo: Bool, accion: @escaping () -> Void) -> some View {
+        Button(action: accion) {
+            Text(titulo)
+                .font(.system(size: 13, weight: activo ? .bold : .medium))
+                .foregroundStyle(activo ? Tema.acento : Tema.apagado)
+                .padding(.horizontal, 10)
+                .frame(height: 30)
+                .background(activo ? Tema.acento.opacity(0.12) : Color.clear, in: Capsule())
+                .overlay(Capsule().stroke(activo ? Tema.acento : Tema.borde, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(activo ? .isSelected : [])
+    }
+
+    private func accion(_ trabajo: @escaping () async throws -> Void) {
+        Task {
+            do { try await trabajo() } catch { store.avisar(error.localizedDescription, advertencia: true) }
+        }
+    }
+}
+
+// MARK: - Row
+
+struct FilaProductoComercial: View {
+    let producto: ProductoComercial
+    let estadoWeb: CatalogoComercialStore.EstadoWeb
+
+    static func color(_ d: Disponibilidad) -> Color {
+        switch d {
+        case .disponible: return Tema.exito
+        case .pocasPiezas: return Tema.advertencia
+        case .agotado: return Tema.peligro
+        }
+    }
+
+    var body: some View {
+        let descuento = producto.oferta.activa ? CalculoComercial.descuento(precioAnterior: producto.oferta.precioAnterior, precioActual: producto.precioContado) : nil
+        HStack(alignment: .top, spacing: 12) {
+            IconoCuadro(sistema: producto.categoria.icono, color: Tema.Seccion.azul, lado: 34)
+                .opacity(producto.visible ? 1 : 0.45)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(producto.modelo).font(Tipo.nombre).foregroundStyle(Tema.texto).lineLimit(1)
+                Text(producto.marca.isEmpty ? producto.categoria.nombre : "\(producto.marca) · \(producto.categoria.nombre)")
+                    .font(Tipo.detalle).foregroundStyle(Tema.apagado).lineLimit(1)
+                HStack(spacing: 6) {
+                    pastilla(producto.disponibilidad.nombre, Self.color(producto.disponibilidad))
+                    estado
+                }
+            }
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(Comparacion.pesos(producto.precioContado)).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(Tema.texto)
+                if let descuento, let anterior = producto.oferta.precioAnterior {
+                    Text(Comparacion.pesos(anterior)).font(.system(size: 12)).strikethrough().foregroundStyle(Tema.apagado)
+                    pastilla("−\(descuento)%", Tema.peligro)
+                }
+            }
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private var estado: some View {
+        switch estadoWeb {
+        case .publicado: EmptyView()
+        case .pendiente: pastilla("Sin publicar", Tema.acento)
+        case .nuevo: pastilla("Nuevo", Tema.acento)
+        case .oculto(let razon): pastilla(razon, Tema.apagado)
+        case .retirar(let razon): pastilla("\(razon) · se retirará", Tema.advertencia)
+        }
+    }
+
+    private func pastilla(_ texto: String, _ color: Color) -> some View {
+        Text(texto)
+            .font(Tipo.etiqueta)
+            .foregroundStyle(color)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(color.opacity(0.13), in: Capsule())
+    }
+}
+
+// MARK: - Editor
+
+private struct EditorProductoComercial: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var catalogo: CatalogoComercialStore
+    let nuevo: Bool
+    let marcasSugeridas: [String]
+
+    @State private var p: ProductoComercial
+    @State private var precio: String
+    @State private var precioAnterior: String
+    @State private var semanas: String
+    @State private var enganche: String
+    @State private var pago: String
+    @State private var error = ""
+    @State private var confirmacion: Confirmacion?
+
+    init(catalogo: CatalogoComercialStore, inicial: ProductoComercial, nuevo: Bool, marcasSugeridas: [String]) {
+        self.catalogo = catalogo
+        self.nuevo = nuevo
+        self.marcasSugeridas = marcasSugeridas
+        _p = State(initialValue: inicial)
+        _precio = State(initialValue: inicial.precioContado > 0 ? String(inicial.precioContado) : "")
+        _precioAnterior = State(initialValue: inicial.oferta.precioAnterior.map(String.init) ?? "")
+        _semanas = State(initialValue: inicial.semanasManual.map(String.init) ?? "")
+        _enganche = State(initialValue: inicial.engancheManual.map(String.init) ?? "")
+        _pago = State(initialValue: inicial.pagoSemanalManual.map(String.init) ?? "")
+    }
+
+    private static func entero(_ texto: String) -> Int? {
+        let limpio = texto.filter { $0.isNumber }
+        return limpio.isEmpty ? nil : Int(limpio)
+    }
+
+    /// The draft with the text fields applied.
+    private var armado: ProductoComercial {
+        var x = p
+        x.precioContado = Self.entero(precio) ?? 0
+        x.oferta.precioAnterior = Self.entero(precioAnterior)
+        x.semanasManual = Self.entero(semanas)
+        x.engancheManual = Self.entero(enganche)
+        x.pagoSemanalManual = Self.entero(pago)
+        return x
+    }
+
+    var body: some View {
+        let actual = armado
+        NavigationStack {
+            Form {
+                Section("Producto") {
+                    Picker("Categoría", selection: $p.categoria) {
+                        ForEach(CategoriaComercial.allCases) { Text($0.nombre).tag($0) }
+                    }
+                    .disabled(!nuevo)
+                    TextField(p.categoria == .otros ? "Marca (opcional)" : "Marca", text: $p.marca)
+                    if !marcasSugeridas.isEmpty && nuevo {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(marcasSugeridas, id: \.self) { m in
+                                    Button(m) { p.marca = m }.buttonStyle(.pastilla(p.marca == m ? Tema.acento : Tema.apagado))
+                                }
+                            }
+                        }
+                    }
+                    TextField("Modelo", text: $p.modelo)
+                    TextField("Descripción para la web (opcional)", text: $p.descripcion, axis: .vertical).lineLimit(1...4)
+                }
+                .seccionTema()
+
+                Section {
+                    campoPesos("Precio de contado", $precio)
+                    Toggle("Oferta activa", isOn: $p.oferta.activa)
+                    campoPesos("Precio anterior", $precioAnterior)
+                    if let pct = CalculoComercial.descuento(precioAnterior: actual.oferta.precioAnterior, precioActual: actual.precioContado) {
+                        LabeledContent("Descuento") {
+                            Text("−\(pct)%").font(.system(size: 15, weight: .bold)).foregroundStyle(Tema.peligro)
+                        }
+                    }
+                } header: {
+                    Text("Precio")
+                } footer: {
+                    Text("El precio anterior se guarda aunque la oferta esté apagada. El descuento se calcula solo.")
+                }
+                .seccionTema()
+
+                Section {
+                    if p.categoria.calculoAutomatico {
+                        if let f = CalculoComercial.financiamiento(actual) {
+                            LabeledContent("Plazo", value: "\(f.semanas) semanas")
+                            LabeledContent("Enganche", value: Comparacion.pesos(f.enganche))
+                            LabeledContent("Pago semanal", value: Comparacion.pesos(f.pagoSemanal))
+                        } else {
+                            Text("Captura el precio de contado.").foregroundStyle(Tema.apagado)
+                        }
+                    } else {
+                        campoPesos("Semanas", $semanas, prefijo: "")
+                        campoPesos("Enganche", $enganche)
+                        campoPesos("Pago semanal", $pago)
+                    }
+                } header: {
+                    Text("Financiamiento")
+                } footer: {
+                    Text(p.categoria.calculoAutomatico
+                         ? "Celulares e iPhone a 52 semanas: enganche = contado × 0.08 y pago semanal = contado × 0.046875, redondeados al peso."
+                         : "Captura los tres datos, o déjalos vacíos para no mostrar financiamiento.")
+                }
+                .seccionTema()
+
+                Section {
+                    Picker("Disponibilidad", selection: $p.disponibilidad) {
+                        ForEach(Disponibilidad.allCases) { Text($0.nombre).tag($0) }
+                    }
+                    Toggle("Mostrar en la web", isOn: $p.visible)
+                    TextField("Imagen (enlace https://, opcional)", text: $p.imagenURL)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                    Stepper("Orden: \(p.orden)", value: $p.orden, in: 0...999)
+                } header: {
+                    Text("Web")
+                }
+                .seccionTema()
+
+                Section {
+                    TextField("Notas internas", text: $p.notasInternas, axis: .vertical).lineLimit(1...4)
+                } header: {
+                    Text("Privado")
+                } footer: {
+                    Text("Las notas internas nunca se publican.")
+                }
+                .seccionTema()
+
+                if let vista = PublicacionComercial.publico(actual, ajustes: catalogo.estado.ajustes) {
+                    Section("Así se verá en la web") {
+                        TarjetaProductoPublico(producto: vista).listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+                    }
+                    .seccionTema()
+                }
+
+                if !error.isEmpty {
+                    Text(error).foregroundStyle(Tema.peligro).seccionTema()
+                }
+
+                if !nuevo {
+                    Section {
+                        Button("Eliminar producto", role: .destructive) {
+                            confirmacion = Confirmacion(titulo: "Eliminar producto", mensaje: "¿Eliminar \(p.nombreCompleto)? Si está publicado, se retirará de la web en la próxima publicación.", boton: "Eliminar", destructivo: true) {
+                                do {
+                                    try await catalogo.eliminar(p.id)
+                                    dismiss()
+                                } catch { self.error = error.localizedDescription }
+                            }
+                        }
+                    }
+                    .seccionTema()
+                }
+            }
+            .fondoTema()
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(nuevo ? "Nuevo producto" : "Editar producto")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Guardar") {
+                        Task {
+                            do {
+                                try await catalogo.guardar(armado)
+                                dismiss()
+                            } catch { self.error = error.localizedDescription }
+                        }
+                    }
+                    .disabled(catalogo.trabajando)
+                }
+            }
+            .confirmacion($confirmacion)
+        }
+    }
+
+    private func campoPesos(_ titulo: String, _ texto: Binding<String>, prefijo: String = "$") -> some View {
+        LabeledContent(titulo) {
+            HStack(spacing: 2) {
+                if !prefijo.isEmpty { Text(prefijo).foregroundStyle(Tema.apagado) }
+                TextField("0", text: texto).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(maxWidth: 120)
+            }
+        }
+    }
+}
+
+// MARK: - Public card preview
+
+/// Approximates how the web catalogue shows a product, from the public data only.
+struct TarjetaProductoPublico: View {
+    let producto: ProductoPublico
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(producto.marca.isEmpty ? producto.categoria.nombre.uppercased() : producto.marca.uppercased())
+                        .font(Tipo.etiqueta).tracking(0.8).foregroundStyle(Tema.apagado)
+                    Text(producto.modelo).font(.system(size: 16, weight: .bold)).foregroundStyle(Tema.texto)
+                }
+                Spacer()
+                if let o = producto.oferta {
+                    Text("−\(o.descuentoPorcentaje)%").font(.system(size: 12, weight: .heavy)).foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 3).background(Tema.peligro, in: Capsule())
+                }
+            }
+            if !producto.descripcion.isEmpty {
+                Text(producto.descripcion).font(Tipo.detalle).foregroundStyle(Tema.apagado).lineLimit(2)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(Comparacion.pesos(producto.precioContado)).font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(Tema.texto)
+                Text("de contado").font(Tipo.detalle).foregroundStyle(Tema.apagado)
+                if let o = producto.oferta {
+                    Text(Comparacion.pesos(o.precioAnterior)).font(Tipo.detalle).strikethrough().foregroundStyle(Tema.apagado)
+                }
+            }
+            if let f = producto.financiamiento {
+                Text("Enganche \(Comparacion.pesos(f.enganche)) + \(f.semanas) pagos de \(Comparacion.pesos(f.pagoSemanal))")
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Tema.acento)
+            }
+            if producto.disponibilidad != .disponible {
+                Text(producto.disponibilidad.nombre).font(Tipo.etiqueta).foregroundStyle(FilaProductoComercial.color(producto.disponibilidad))
+            }
+        }
+    }
+}
+
+// MARK: - Preview and publication
+
+private struct PublicacionCatalogoView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: Store
+    @ObservedObject var catalogo: CatalogoComercialStore
+    @State private var modo = 0
+    @State private var confirmacion: Confirmacion?
+
+    var body: some View {
+        let diferencia = catalogo.diferencia
+        let propuesto = catalogo.propuesto.values.sorted {
+            if $0.categoria != $1.categoria {
+                return CategoriaComercial.allCases.firstIndex(of: $0.categoria)! < CategoriaComercial.allCases.firstIndex(of: $1.categoria)!
+            }
+            return $0.orden == $1.orden ? $0.nombre < $1.nombre : $0.orden < $1.orden
+        }
+        NavigationStack {
+            List {
+                Section {
+                    Picker("Vista", selection: $modo) {
+                        Text("Cambios").tag(0)
+                        Text("Catálogo web").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+
+                if modo == 0 {
+                    Section {
+                        HStack(spacing: 8) {
+                            resumen("Altas", diferencia.altas.count, Tema.exito)
+                            resumen("Cambios", diferencia.cambios.count, Tema.acento)
+                            resumen("Bajas", diferencia.bajas.count, Tema.peligro)
+                        }
+                    } footer: {
+                        if let meta = catalogo.estado.meta {
+                            Text("Versión publicada: \(meta.version) · \(meta.totalProductos) productos")
+                        }
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+
+                    if diferencia.vacia {
+                        Section { Text("No hay cambios por publicar.").foregroundStyle(Tema.apagado) }.seccionTema()
+                    }
+                    if !diferencia.altas.isEmpty {
+                        Section("Se agregan") {
+                            ForEach(diferencia.altas) { TarjetaProductoPublico(producto: $0) }
+                        }
+                        .seccionTema()
+                    }
+                    if !diferencia.cambios.isEmpty {
+                        Section("Se modifican") {
+                            ForEach(diferencia.cambios) { cambio in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(cambio.nombre).font(Tipo.nombre)
+                                    ForEach(cambio.campos, id: \.campo) { FilaCambio(cambio: $0) }
+                                }
+                            }
+                        }
+                        .seccionTema()
+                    }
+                    if !diferencia.bajas.isEmpty {
+                        Section("Se retiran de la web") {
+                            ForEach(diferencia.bajas) { p in
+                                Text(p.nombre).strikethrough().foregroundStyle(Tema.apagado)
+                            }
+                        }
+                        .seccionTema()
+                    }
+                } else {
+                    Section {
+                        if propuesto.isEmpty { Text("El catálogo quedaría vacío.").foregroundStyle(Tema.apagado) }
+                        ForEach(propuesto) { TarjetaProductoPublico(producto: $0) }
+                    } header: {
+                        Text("\(propuesto.count) productos visibles")
+                    } footer: {
+                        Text(catalogo.estado.ajustes.ocultarAgotados ? "Los productos agotados no aparecen." : "Los productos agotados aparecen como agotados.")
+                    }
+                    .seccionTema()
+                }
+            }
+            .fondoTema()
+            .navigationTitle("Vista previa")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dismiss() } }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if !diferencia.vacia {
+                    Button {
+                        confirmacion = Confirmacion(
+                            titulo: "Publicar catálogo",
+                            mensaje: catalogo.fuente.esLocal
+                                ? "Versión de prueba: la publicación se guarda solo en este iPhone."
+                                : "\(diferencia.total) cambio\(diferencia.total == 1 ? "" : "s") se verán en el catálogo web.",
+                            boton: "Publicar") {
+                                do {
+                                    try await catalogo.publicar()
+                                    store.avisar(catalogo.fuente.esLocal ? "✓ Publicado (prueba local)" : "✓ Catálogo publicado")
+                                    dismiss()
+                                } catch {
+                                    store.avisar(error.localizedDescription, advertencia: true)
+                                }
+                            }
+                    } label: {
+                        Label("Publicar \(diferencia.total) cambio\(diferencia.total == 1 ? "" : "s")", systemImage: "paperplane.fill")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(Tema.acento, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(catalogo.trabajando)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+                }
+            }
+            .confirmacion($confirmacion)
+        }
+    }
+
+    private func resumen(_ titulo: String, _ n: Int, _ color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text("\(n)").font(.system(size: 22, weight: .heavy, design: .rounded)).foregroundStyle(n == 0 ? Tema.apagado : color)
+            Text(titulo).font(Tipo.etiqueta).foregroundStyle(Tema.apagado)
+        }
+        .frame(maxWidth: .infinity, minHeight: 64)
+        .background(Tema.superficie, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Tema.borde, lineWidth: 1))
+    }
+}
+
+private struct FilaCambio: View {
+    let cambio: CambioCampo
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(cambio.campo).font(Tipo.etiqueta).foregroundStyle(Tema.apagado)
+            if cambio.antes.isEmpty {
+                Text(cambio.despues).font(Tipo.dato)
+            } else {
+                HStack(spacing: 4) {
+                    Text(cambio.antes.isEmpty ? "—" : cambio.antes).font(Tipo.dato).foregroundStyle(Tema.apagado).strikethrough()
+                    Image(systemName: "arrow.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Tema.apagado)
+                    Text(cambio.despues.isEmpty ? "—" : cambio.despues).font(Tipo.dato.weight(.semibold))
+                }
+            }
+        }
+    }
+}
+
+// MARK: - History
+
+private struct HistorialCatalogoView: View {
+    @ObservedObject var catalogo: CatalogoComercialStore
+
+    var body: some View {
+        let entradas = catalogo.estado.historial.sorted { $0.ts > $1.ts }
+        List {
+            if entradas.isEmpty {
+                Text("Sin cambios registrados.").foregroundStyle(Tema.apagado).seccionTema()
+            }
+            ForEach(entradas) { e in
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text(e.accion.nombre).font(Tipo.etiqueta).foregroundStyle(color(e.accion))
+                            .padding(.horizontal, 7).padding(.vertical, 2).background(color(e.accion).opacity(0.13), in: Capsule())
+                        Text(e.producto ?? "Catálogo").font(Tipo.nombre).lineLimit(1)
+                        Spacer()
+                    }
+                    Text("\(e.autorNombre) · \(Date(timeIntervalSince1970: e.ts / 1000).formatted(date: .abbreviated, time: .shortened))")
+                        .font(Tipo.detalle).foregroundStyle(Tema.apagado)
+                    ForEach(Array(e.cambios.prefix(8).enumerated()), id: \.offset) { _, c in FilaCambio(cambio: c) }
+                    if e.cambios.count > 8 {
+                        Text("y \(e.cambios.count - 8) cambios más").font(Tipo.detalle).foregroundStyle(Tema.apagado)
+                    }
+                }
+                .padding(.vertical, 2)
+                .seccionTema()
+            }
+        }
+        .fondoTema()
+        .navigationTitle("Historial")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func color(_ a: AccionHistorial) -> Color {
+        switch a {
+        case .alta: return Tema.exito
+        case .edicion: return Tema.acento
+        case .baja: return Tema.peligro
+        case .publicacion: return Tema.morado
+        case .ajustes: return Tema.apagado
+        }
+    }
+}

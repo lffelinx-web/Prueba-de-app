@@ -1,0 +1,421 @@
+import Foundation
+
+// Commercial catalogue: the products shown on the public web catalogue.
+// It is independent from the internal catalogue (`ca_catalogo_productos`), which the
+// messages still use. Nothing in this file reads or writes clients, credits or payments.
+
+/// Firebase locations of the commercial catalogue. Two top-level nodes, so that the public
+/// read grant on one never cascades to the other or to the root.
+enum RutasCatalogoComercial {
+    /// Read-only for everyone: only what has been published.
+    static let publico = "catalogo_comercial_publico"
+    /// Administrators only: drafts, history, publications and settings.
+    static let admin = "catalogo_comercial_admin"
+
+    static let productosPublicos = "\(publico)/productos"
+    static let metaPublica = "\(publico)/meta"
+    static let borradores = "\(admin)/borradores"
+    static let historial = "\(admin)/historial"
+    static let publicaciones = "\(admin)/publicaciones"
+    static let ajustes = "\(admin)/ajustes"
+
+    /// Version of the public JSON schema (see Referencia/CatalogoComercial/ESQUEMA.md).
+    static let versionEsquema = 1
+}
+
+enum CategoriaComercial: String, CaseIterable, Codable, Identifiable {
+    case celulares
+    case pantallas
+    case motos
+    case bicis
+    case otros
+
+    var id: String { rawValue }
+
+    var nombre: String {
+        switch self {
+        case .celulares: return "Celulares"
+        case .pantallas: return "Pantallas"
+        case .motos: return "Motos"
+        case .bicis: return "Bicis"
+        case .otros: return "Otros artículos"
+        }
+    }
+
+    var icono: String {
+        switch self {
+        case .celulares: return "iphone.gen3"
+        case .pantallas: return "tv"
+        case .motos: return "scooter"
+        case .bicis: return "bicycle"
+        case .otros: return "shippingbox"
+        }
+    }
+
+    /// Down payment and weekly payment come from the validated formulas (cell phones, iPhone included).
+    var calculoAutomatico: Bool { self == .celulares }
+
+    /// Short prefix for product ids.
+    var prefijo: String {
+        switch self {
+        case .celulares: return "cel"
+        case .pantallas: return "pan"
+        case .motos: return "mot"
+        case .bicis: return "bic"
+        case .otros: return "otr"
+        }
+    }
+}
+
+enum Disponibilidad: String, CaseIterable, Codable, Identifiable {
+    case disponible
+    case pocasPiezas
+    case agotado
+
+    var id: String { rawValue }
+
+    var nombre: String {
+        switch self {
+        case .disponible: return "Disponible"
+        case .pocasPiezas: return "Pocas piezas"
+        case .agotado: return "Agotado"
+        }
+    }
+}
+
+struct Oferta: Codable, Equatable {
+    var activa = false
+    /// Price before the offer, shown struck through. Required while the offer is active.
+    var precioAnterior: Int?
+}
+
+/// A product as administrators edit it (private draft). Prices are whole pesos.
+struct ProductoComercial: Codable, Equatable, Identifiable {
+    var id: String
+    var categoria: CategoriaComercial
+    var marca: String
+    var modelo: String
+    var descripcion: String = ""
+    var precioContado: Int
+    var oferta = Oferta()
+    /// Manual financing, used only when the category has no automatic calculation.
+    var semanasManual: Int?
+    var engancheManual: Int?
+    var pagoSemanalManual: Int?
+    var disponibilidad: Disponibilidad = .disponible
+    /// Lets an administrator keep a product out of the web without deleting it.
+    var visible = true
+    var imagenURL: String = ""
+    var orden: Int = 0
+    /// Private: never published.
+    var notasInternas: String = ""
+    /// Milliseconds since 1970 of the last draft change.
+    var actualizado: Double = 0
+
+    var nombreCompleto: String {
+        [marca, modelo].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+    }
+}
+
+struct Financiamiento: Codable, Equatable {
+    var semanas: Int
+    var enganche: Int
+    var pagoSemanal: Int
+    /// True when it came from the formulas, false when it was captured by hand.
+    var calculado: Bool
+}
+
+struct OfertaPublica: Codable, Equatable {
+    var precioAnterior: Int
+    var descuentoPorcentaje: Int
+}
+
+/// What the web catalogue reads from `catalogo_comercial_publico/productos/<id>`.
+/// Only commercial data: no notes, no authors, no history.
+struct ProductoPublico: Codable, Equatable, Identifiable {
+    var id: String
+    var categoria: CategoriaComercial
+    var marca: String
+    var modelo: String
+    var nombre: String
+    var descripcion: String
+    var precioContado: Int
+    var oferta: OfertaPublica?
+    var financiamiento: Financiamiento?
+    var disponibilidad: Disponibilidad
+    var imagenURL: String
+    var orden: Int
+}
+
+/// `catalogo_comercial_publico/meta`.
+struct MetaPublica: Codable, Equatable {
+    var esquema: Int
+    var version: Int
+    var publicado: Double
+    var totalProductos: Int
+}
+
+struct AjustesCatalogo: Codable, Equatable {
+    /// Sold-out products are left out of the published catalogue.
+    var ocultarAgotados = true
+}
+
+enum AccionHistorial: String, Codable {
+    case alta
+    case edicion
+    case baja
+    case publicacion
+    case ajustes
+
+    var nombre: String {
+        switch self {
+        case .alta: return "Alta"
+        case .edicion: return "Edición"
+        case .baja: return "Baja"
+        case .publicacion: return "Publicación"
+        case .ajustes: return "Ajustes"
+        }
+    }
+}
+
+struct CambioCampo: Codable, Equatable {
+    var campo: String
+    var antes: String
+    var despues: String
+}
+
+/// One entry of `catalogo_comercial_admin/historial`.
+struct EntradaHistorial: Codable, Equatable, Identifiable {
+    var id: String
+    var ts: Double
+    var accion: AccionHistorial
+    var productoId: String?
+    var producto: String?
+    var autorUid: String
+    var autorNombre: String
+    var cambios: [CambioCampo]
+}
+
+// MARK: - Calculations
+
+enum CalculoComercial {
+    static let semanasCelulares = 52
+
+    /// Precio de contado × 0.08, rounded to the nearest peso (halves up).
+    /// Integer arithmetic so that results never depend on floating point.
+    static func enganche(precioContado: Int) -> Int {
+        guard precioContado > 0 else { return 0 }
+        return (precioContado * 8 + 50) / 100
+    }
+
+    /// Precio de contado × 0.046875 (= 3/64), rounded to the nearest peso (halves up).
+    static func pagoSemanal(precioContado: Int) -> Int {
+        guard precioContado > 0 else { return 0 }
+        return (precioContado * 3 + 32) / 64
+    }
+
+    /// Whole percentage saved against the previous price, or nil when there is no real discount.
+    static func descuento(precioAnterior: Int?, precioActual: Int) -> Int? {
+        guard let anterior = precioAnterior, anterior > 0, precioActual > 0, anterior > precioActual else { return nil }
+        return Int((Double(anterior - precioActual) * 100 / Double(anterior)).rounded())
+    }
+
+    static func financiamiento(_ p: ProductoComercial) -> Financiamiento? {
+        if p.categoria.calculoAutomatico {
+            guard p.precioContado > 0 else { return nil }
+            return Financiamiento(semanas: semanasCelulares, enganche: enganche(precioContado: p.precioContado),
+                                  pagoSemanal: pagoSemanal(precioContado: p.precioContado), calculado: true)
+        }
+        guard let semanas = p.semanasManual, let enganche = p.engancheManual, let pago = p.pagoSemanalManual else { return nil }
+        return Financiamiento(semanas: semanas, enganche: enganche, pagoSemanal: pago, calculado: false)
+    }
+}
+
+// MARK: - Validation
+
+enum ValidacionComercial {
+    static let precioMaximo = 2_000_000
+    static let caracteresProhibidos = CharacterSet(charactersIn: ".#$[]/")
+
+    static func errores(_ p: ProductoComercial) -> [String] {
+        var errores: [String] = []
+        let marca = p.marca.trimmingCharacters(in: .whitespaces)
+        let modelo = p.modelo.trimmingCharacters(in: .whitespaces)
+        if p.id.isEmpty || p.id.rangeOfCharacter(from: caracteresProhibidos) != nil { errores.append("Identificador no válido.") }
+        if modelo.isEmpty { errores.append("Escribe el modelo.") }
+        if modelo.count > 120 || marca.count > 60 { errores.append("Marca o modelo demasiado largos.") }
+        if p.categoria != .otros && marca.isEmpty { errores.append("Escribe la marca.") }
+        if p.precioContado <= 0 { errores.append("El precio de contado debe ser mayor a cero.") }
+        if p.precioContado > precioMaximo { errores.append("El precio de contado es demasiado alto.") }
+        if p.oferta.activa {
+            if let anterior = p.oferta.precioAnterior {
+                if anterior <= p.precioContado { errores.append("El precio anterior debe ser mayor al precio de contado.") }
+                if anterior > precioMaximo { errores.append("El precio anterior es demasiado alto.") }
+            } else {
+                errores.append("Captura el precio anterior para activar la oferta.")
+            }
+        }
+        if !p.categoria.calculoAutomatico {
+            let capturados = [p.semanasManual, p.engancheManual, p.pagoSemanalManual].compactMap { $0 }
+            if !capturados.isEmpty && capturados.count < 3 {
+                errores.append("Captura semanas, enganche y pago semanal, o deja los tres vacíos.")
+            } else if let semanas = p.semanasManual, let enganche = p.engancheManual, let pago = p.pagoSemanalManual {
+                if !(1...260).contains(semanas) { errores.append("Las semanas deben estar entre 1 y 260.") }
+                if enganche < 0 || enganche >= p.precioContado { errores.append("El enganche debe ser menor al precio de contado.") }
+                if pago <= 0 { errores.append("El pago semanal debe ser mayor a cero.") }
+            }
+        }
+        if !p.imagenURL.isEmpty, !p.imagenURL.lowercased().hasPrefix("https://") { errores.append("La imagen debe ser un enlace https://.") }
+        return errores
+    }
+}
+
+// MARK: - Publication
+
+enum PublicacionComercial {
+    /// The public form of a draft, or nil when it must not appear on the web.
+    static func publico(_ p: ProductoComercial, ajustes: AjustesCatalogo) -> ProductoPublico? {
+        guard p.visible, ValidacionComercial.errores(p).isEmpty else { return nil }
+        if ajustes.ocultarAgotados && p.disponibilidad == .agotado { return nil }
+        var oferta: OfertaPublica?
+        if p.oferta.activa, let anterior = p.oferta.precioAnterior,
+           let pct = CalculoComercial.descuento(precioAnterior: anterior, precioActual: p.precioContado) {
+            oferta = OfertaPublica(precioAnterior: anterior, descuentoPorcentaje: pct)
+        }
+        return ProductoPublico(
+            id: p.id, categoria: p.categoria,
+            marca: p.marca.trimmingCharacters(in: .whitespaces),
+            modelo: p.modelo.trimmingCharacters(in: .whitespaces),
+            nombre: p.nombreCompleto,
+            descripcion: p.descripcion.trimmingCharacters(in: .whitespacesAndNewlines),
+            precioContado: p.precioContado, oferta: oferta,
+            financiamiento: CalculoComercial.financiamiento(p),
+            disponibilidad: p.disponibilidad, imagenURL: p.imagenURL, orden: p.orden)
+    }
+
+    static func catalogo(_ borradores: [ProductoComercial], ajustes: AjustesCatalogo) -> [String: ProductoPublico] {
+        var resultado: [String: ProductoPublico] = [:]
+        for p in borradores { if let pub = publico(p, ajustes: ajustes) { resultado[p.id] = pub } }
+        return resultado
+    }
+}
+
+/// What publishing would change on the web, for the preview.
+struct DiferenciaPublicacion: Equatable {
+    struct Cambio: Equatable, Identifiable {
+        var id: String
+        var nombre: String
+        var campos: [CambioCampo]
+    }
+
+    var altas: [ProductoPublico] = []
+    var bajas: [ProductoPublico] = []
+    var cambios: [Cambio] = []
+
+    var vacia: Bool { altas.isEmpty && bajas.isEmpty && cambios.isEmpty }
+    var total: Int { altas.count + bajas.count + cambios.count }
+
+    static func calcular(publicado: [String: ProductoPublico], propuesto: [String: ProductoPublico]) -> DiferenciaPublicacion {
+        var d = DiferenciaPublicacion()
+        let orden: (ProductoPublico, ProductoPublico) -> Bool = { $0.nombre.localizedCaseInsensitiveCompare($1.nombre) == .orderedAscending }
+        d.altas = propuesto.filter { publicado[$0.key] == nil }.map(\.value).sorted(by: orden)
+        d.bajas = publicado.filter { propuesto[$0.key] == nil }.map(\.value).sorted(by: orden)
+        d.cambios = propuesto.compactMap { id, nuevo -> Cambio? in
+            guard let viejo = publicado[id], viejo != nuevo else { return nil }
+            return Cambio(id: id, nombre: nuevo.nombre, campos: Comparacion.publico(viejo, nuevo))
+        }
+        .sorted { $0.nombre.localizedCaseInsensitiveCompare($1.nombre) == .orderedAscending }
+        return d
+    }
+}
+
+/// Field-by-field differences, in Spanish, for the history and the preview.
+enum Comparacion {
+    static func pesos(_ v: Int?) -> String {
+        guard let v else { return "—" }
+        let f = NumberFormatter()
+        f.locale = Locale(identifier: "es_MX")
+        f.numberStyle = .decimal
+        f.maximumFractionDigits = 0
+        return "$" + (f.string(from: NSNumber(value: v)) ?? String(v))
+    }
+
+    private static func si(_ b: Bool) -> String { b ? "Sí" : "No" }
+
+    private static func agregar(_ lista: inout [CambioCampo], _ campo: String, _ antes: String, _ despues: String) {
+        if antes != despues { lista.append(CambioCampo(campo: campo, antes: antes, despues: despues)) }
+    }
+
+    static func borrador(_ a: ProductoComercial?, _ b: ProductoComercial?) -> [CambioCampo] {
+        var c: [CambioCampo] = []
+        let vacio = "—"
+        agregar(&c, "Categoría", a?.categoria.nombre ?? vacio, b?.categoria.nombre ?? vacio)
+        agregar(&c, "Marca", a?.marca ?? vacio, b?.marca ?? vacio)
+        agregar(&c, "Modelo", a?.modelo ?? vacio, b?.modelo ?? vacio)
+        agregar(&c, "Descripción", a?.descripcion ?? vacio, b?.descripcion ?? vacio)
+        agregar(&c, "Precio de contado", pesos(a?.precioContado), pesos(b?.precioContado))
+        agregar(&c, "Oferta", a.map { si($0.oferta.activa) } ?? vacio, b.map { si($0.oferta.activa) } ?? vacio)
+        agregar(&c, "Precio anterior", pesos(a?.oferta.precioAnterior), pesos(b?.oferta.precioAnterior))
+        agregar(&c, "Semanas", a?.semanasManual.map(String.init) ?? vacio, b?.semanasManual.map(String.init) ?? vacio)
+        agregar(&c, "Enganche", pesos(a?.engancheManual), pesos(b?.engancheManual))
+        agregar(&c, "Pago semanal", pesos(a?.pagoSemanalManual), pesos(b?.pagoSemanalManual))
+        agregar(&c, "Disponibilidad", a?.disponibilidad.nombre ?? vacio, b?.disponibilidad.nombre ?? vacio)
+        agregar(&c, "Visible", a.map { si($0.visible) } ?? vacio, b.map { si($0.visible) } ?? vacio)
+        agregar(&c, "Imagen", a?.imagenURL ?? vacio, b?.imagenURL ?? vacio)
+        agregar(&c, "Orden", a.map { String($0.orden) } ?? vacio, b.map { String($0.orden) } ?? vacio)
+        agregar(&c, "Notas internas", a?.notasInternas ?? vacio, b?.notasInternas ?? vacio)
+        return c
+    }
+
+    static func publico(_ a: ProductoPublico, _ b: ProductoPublico) -> [CambioCampo] {
+        var c: [CambioCampo] = []
+        agregar(&c, "Nombre", a.nombre, b.nombre)
+        agregar(&c, "Categoría", a.categoria.nombre, b.categoria.nombre)
+        agregar(&c, "Descripción", a.descripcion, b.descripcion)
+        agregar(&c, "Precio de contado", pesos(a.precioContado), pesos(b.precioContado))
+        agregar(&c, "Oferta", a.oferta.map { "\(pesos($0.precioAnterior)) (−\($0.descuentoPorcentaje)%)" } ?? "Sin oferta",
+                b.oferta.map { "\(pesos($0.precioAnterior)) (−\($0.descuentoPorcentaje)%)" } ?? "Sin oferta")
+        let fin: (Financiamiento?) -> String = { f in
+            f.map { "\(pesos($0.enganche)) + \($0.semanas) × \(pesos($0.pagoSemanal))" } ?? "Sin financiamiento"
+        }
+        agregar(&c, "Financiamiento", fin(a.financiamiento), fin(b.financiamiento))
+        agregar(&c, "Disponibilidad", a.disponibilidad.nombre, b.disponibilidad.nombre)
+        agregar(&c, "Imagen", a.imagenURL, b.imagenURL)
+        agregar(&c, "Orden", String(a.orden), String(b.orden))
+        return c
+    }
+}
+
+// MARK: - Ids
+
+enum IdComercial {
+    /// Readable, Firebase-safe id ("cel-samsung-galaxy-a15"), unique among `existentes`.
+    static func nuevo(categoria: CategoriaComercial, marca: String, modelo: String, existentes: Set<String>) -> String {
+        let base = ([categoria.prefijo] + [marca, modelo].map(slug).filter { !$0.isEmpty }).joined(separator: "-")
+        let corto = String(base.prefix(60))
+        var id = corto
+        var n = 2
+        while existentes.contains(id) {
+            id = "\(corto)-\(n)"
+            n += 1
+        }
+        return id
+    }
+
+    static func slug(_ texto: String) -> String {
+        let simple = texto.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es_MX")).lowercased()
+        var salida = ""
+        var guion = false
+        for ch in simple.unicodeScalars {
+            if CharacterSet.alphanumerics.contains(ch) && ch.isASCII {
+                salida.unicodeScalars.append(ch)
+                guion = false
+            } else if !guion && !salida.isEmpty {
+                salida.append("-")
+                guion = true
+            }
+        }
+        while salida.hasSuffix("-") { salida.removeLast() }
+        return salida
+    }
+}
