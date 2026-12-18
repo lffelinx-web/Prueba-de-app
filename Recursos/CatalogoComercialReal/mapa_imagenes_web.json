@@ -1,0 +1,331 @@
+{
+  "origen": "Catálogo web Macropay Nuevo Necaxa, revisión f2e7cd4",
+  "nota": "Rutas relativas a este ZIP y al catálogo web existente. No publicar como campos nuevos del esquema Firebase. La URL pública permanente todavía no está definida.",
+  "productos": {
+    "cel-samsung-galaxy-a07-128-gb": {
+      "idWebActual": "cel-a07",
+      "anclaFicha": "ficha-cel-a07",
+      "nombreModeloVisual": "Galaxy A07",
+      "portada": "assets/6245426bce9382d021fe4238.webp",
+      "galeria": [
+        "assets/6245426bce9382d021fe4238.webp",
+        "assets/5e2c94fc8c94544dccfff001.webp",
+        "assets/b737ba28fe91bde04261e0de.webp"
+      ]
+    },
+    "cel-samsung-galaxy-a17-128-gb": {
+      "idWebActual": "cel-a17",
+      "anclaFicha": "ficha-cel-a17",
+      "nombreModeloVisual": "Galaxy A17",
+      "portada": "assets/d33cabe630fc2f8845e732eb.webp",
+      "galeria": [
+        "assets/d33cabe630fc2f8845e732eb.webp",
+        "assets/9656662f6226e0864961f606.webp",
+        "assets/90ad26f40086d284357497e3.webp"
+      ]
+    },
+    "cel-samsung-galaxy-a27-128-gb": {
+      "idWebActual": "cel-a27",
+      "anclaFicha": "ficha-cel-a27",
+      "nombreModeloVisual": "Galaxy A27",
+      "portada": "assets/2f022011982a8b4cea5ca284.png",
+      "galeria": [
+        "assets/2f022011982a8b4cea5ca284.png",
+        "assets/5d0806b09fa0f33c1a39b31a.png",
+        "assets/8f13818f5a70c8a7634b7e6b.webp"
+      ]
+    },
+    "cel-samsung-galaxy-a37-256-gb": {
+      "idWebActual": "cel-a37",
+      "anclaFicha": "ficha-cel-a37",
+      "nombreModeloVisual": "Galaxy A37",
+      "portada": "assets/711443b19e32fad2c568fc22.webp",
+      "galeria": [
+        "assets/711443b19e32fad2c568fc22.webp",
+        "assets/e0b3c89d0dea23161c7121db.webp",
+        "assets/09ac21f070bb30847f36bfee.png"
+      ]
+    },
+    "cel-samsung-galaxy-a57-256-gb": {
+      "idWebActual": "cel-a57",
+      "anclaFicha": "ficha-cel-a57",
+      "nombreModeloVisual": "Galaxy A57",
+      "portada": "assets/55c7bb880338bbe731db1d9f.webp",
+      "galeria": [
+        "assets/55c7bb880338bbe731db1d9f.webp",
+        "assets/f261337eea31a3170737b448.webp",
+        "assets/7df541adb522a02a8084b8e9.png"
+      ]
+    },
+    "cel-honor-play-20c-64-gb": {
+      "idWebActual": "cel-play20c-64",
+      "anclaFicha": "ficha-cel-play20c-64",
+      "nombreModeloVisual": "Play 20C",
+      "portada": "assets/efa056db762f53f72a8bfa89.webp",
+      "galeria": [
+        "assets/efa056db762f53f72a8bfa89.webp",
+        "assets/03809c28d15c1178930ff29f.webp",
+        "assets/2ed4ab5fbad5ed68dbbcf0d0.webp"
+      ]
+    },
+    "cel-honor-x6e-128-gb": {
+      "idWebActual": "cel-x6e-128",
+      "anclaFicha": "ficha-cel-x6e-128",
+      "nombreModeloVisual": "X6e",
+      "portada": "assets/b830b4a9d234a824a3228675.webp",
+      "galeria": [
+        "assets/b830b4a9d234a824a3228675.webp",
+        "assets/c976cb076217072beac8bd42.webp",
+        "assets/947d57158c1a650c0ea0eb03.webp"
+      ]
+    },
+    "cel-honor-x7d-256-gb": {
+      "idWebActual": "cel-x7d-256",
+      "anclaFicha": "ficha-cel-x7d-256",
+      "nombreModeloVisual": "X7d",
+      "portada": "assets/f3aa6808e0d6944a23f68c91.webp",
+      "galeria": [
+        "assets/f3aa6808e0d6944a23f68c91.webp",
+        "assets/0dadc5ed917ba2204b8a2c83.webp",
+        "assets/baf8a4e69952318b3a728587.webp"
+      ]
+    },
+    "cel-honor-x8d-256-gb": {
+      "idWebActual": "cel-x8d-256",
+      "anclaFicha": "ficha-cel-x8d-256",
+      "nombreModeloVisual": "X8d",
+      "portada": "assets/5d33464176e06ae98e088cf4.webp",
+      "galeria": [
+        "assets/5d33464176e06ae98e088cf4.webp",
+        "assets/f427351845d18c4ec872784a.webp",
+        "assets/2cbc5c3b0dd6cd372a806363.webp"
+      ]
+    },
+    "cel-honor-magic-8-lite-256-gb": {
+      "idWebActual": "cel-magic8lite-256",
+      "anclaFicha": "ficha-cel-magic8lite-256",
+      "nombreModeloVisual": "Magic 8 Lite",
+      "portada": "assets/de55835d9e45f0dc65ec608e.webp",
+      "galeria": [
+        "assets/de55835d9e45f0dc65ec608e.webp",
+        "assets/42dab77933b7edbe3a379b0d.webp",
+        "assets/0f079b10a28a62d09c0d4d15.webp"
+      ]
+    },
+    "cel-honor-magic-8-lite-512-gb": {
+      "idWebActual": "cel-magic8lite-512",
+      "anclaFicha": "ficha-cel-magic8lite-512",
+      "nombreModeloVisual": "Magic 8 Lite",
+      "portada": "assets/1bf4fe44f2254a7763fd9d03.webp",
+      "galeria": [
+        "assets/1bf4fe44f2254a7763fd9d03.webp",
+        "assets/453237741a5249ce522b1c28.png",
+        "assets/21266697916be536a3d9e689.png"
+      ]
+    },
+    "cel-honor-600-512-gb": {
+      "idWebActual": "cel-honor600-512",
+      "anclaFicha": "ficha-cel-honor600-512",
+      "nombreModeloVisual": "600",
+      "portada": "assets/f6c35912d30614e7b526be6b.webp",
+      "galeria": [
+        "assets/f6c35912d30614e7b526be6b.webp",
+        "assets/3422a4dec0b304471899e2e9.webp",
+        "assets/e4627330daf7714662a11b52.webp"
+      ]
+    },
+    "cel-xiaomi-redmi-a7-64-gb": {
+      "idWebActual": "cel-redmia7-64",
+      "anclaFicha": "ficha-cel-redmia7-64",
+      "nombreModeloVisual": "Redmi A7",
+      "portada": "assets/e9d27474bb2cdf4b437b9c63.webp",
+      "galeria": [
+        "assets/e9d27474bb2cdf4b437b9c63.webp",
+        "assets/4f70b0eb9bdcf282f5f018da.png",
+        "assets/74a8d8e7f6a9a05c2e9904c4.webp"
+      ]
+    },
+    "cel-xiaomi-redmi-a7-pro-128-gb": {
+      "idWebActual": "cel-redmia7pro-128",
+      "anclaFicha": "ficha-cel-redmia7pro-128",
+      "nombreModeloVisual": "Redmi A7 Pro",
+      "portada": "assets/5421854bcc031c9ae0cc1adc.webp",
+      "galeria": [
+        "assets/5421854bcc031c9ae0cc1adc.webp",
+        "assets/b73f48226abc23dc2f7b8c03.webp",
+        "assets/ae3fa8b842f29195af2bd05b.webp"
+      ]
+    },
+    "cel-xiaomi-redmi-note-15-256-gb": {
+      "idWebActual": "cel-note15-256",
+      "anclaFicha": "ficha-cel-note15-256",
+      "nombreModeloVisual": "Redmi Note 15",
+      "portada": "assets/84bab581cafeed10b86ffe89.webp",
+      "galeria": [
+        "assets/84bab581cafeed10b86ffe89.webp",
+        "assets/5800e2a279538119fd4c3a3e.png",
+        "assets/ede0bd270d46397de902fb72.webp"
+      ]
+    },
+    "cel-xiaomi-redmi-note-15-pro-256-gb": {
+      "idWebActual": "cel-note15pro-256",
+      "anclaFicha": "ficha-cel-note15pro-256",
+      "nombreModeloVisual": "Redmi Note 15 Pro",
+      "portada": "assets/24f2383618968dd37dbe977b.webp",
+      "galeria": [
+        "assets/24f2383618968dd37dbe977b.webp",
+        "assets/35c8c0afe7846c74cf530b14.webp",
+        "assets/e001cd674d1b17d8ca8bf7fd.webp"
+      ]
+    },
+    "cel-motorola-moto-g17-power-256-gb": {
+      "idWebActual": "cel-g17power-256",
+      "anclaFicha": "ficha-cel-g17power-256",
+      "nombreModeloVisual": "Moto G17 Power",
+      "portada": "assets/1ef324aaa7e6d32ccb4e7e2d.webp",
+      "galeria": [
+        "assets/1ef324aaa7e6d32ccb4e7e2d.webp",
+        "assets/6e89b5199b07ad3060606e1c.webp",
+        "assets/9fce39ca3499af0fe5481f50.webp"
+      ]
+    },
+    "cel-motorola-moto-g77-256-gb": {
+      "idWebActual": "cel-g77-256",
+      "anclaFicha": "ficha-cel-g77-256",
+      "nombreModeloVisual": "Moto G77",
+      "portada": "assets/b2221feccd01994d849176d7.webp",
+      "galeria": [
+        "assets/b2221feccd01994d849176d7.webp",
+        "assets/2aa686bb367feff27ee19458.webp",
+        "assets/72d8c77b20b02a1341c843a9.webp"
+      ]
+    },
+    "cel-motorola-edge-70-fusion-256-gb": {
+      "idWebActual": "cel-edge70fusion-256",
+      "anclaFicha": "ficha-cel-edge70fusion-256",
+      "nombreModeloVisual": "Edge 70 Fusion",
+      "portada": "assets/b9a3ddad3adee0a09a7967f1.webp",
+      "galeria": [
+        "assets/b9a3ddad3adee0a09a7967f1.webp",
+        "assets/251f6e3b4773de17145ff0df.webp",
+        "assets/fd1a746816cb7f14883d2ab9.webp"
+      ]
+    },
+    "cel-tecno-spark-go-3-64-gb": {
+      "idWebActual": "cel-sparkgo3-64",
+      "anclaFicha": "ficha-cel-sparkgo3-64",
+      "nombreModeloVisual": "Spark Go 3",
+      "portada": "assets/tecno-spark-go3-64-gris-ambas.webp",
+      "galeria": [
+        "assets/tecno-spark-go3-64-gris-ambas.webp",
+        "assets/tecno-spark-go3-64-gris-frente.png",
+        "assets/tecno-spark-go3-64-gris-reverso.webp"
+      ]
+    },
+    "cel-tecno-spark-go-3-128-gb": {
+      "idWebActual": "cel-sparkgo3-128",
+      "anclaFicha": "ficha-cel-sparkgo3-128",
+      "nombreModeloVisual": "Spark Go 3",
+      "portada": "assets/tecno-spark-go3-128-negro-ambas.webp",
+      "galeria": [
+        "assets/tecno-spark-go3-128-negro-ambas.webp",
+        "assets/tecno-spark-go3-128-negro-frente.png",
+        "assets/tecno-spark-go3-128-negro-reverso.webp"
+      ]
+    },
+    "cel-apple-iphone-15-128-gb": {
+      "idWebActual": "cel-iphone15",
+      "anclaFicha": "ficha-cel-iphone15",
+      "nombreModeloVisual": "iPhone 15",
+      "portada": "assets/62ef5a304ea833c918c39eb5.webp",
+      "galeria": [
+        "assets/62ef5a304ea833c918c39eb5.webp",
+        "assets/d5b281665a67d43b8fe0003a.webp",
+        "assets/2a716822c6050c8bbadc0b67.webp"
+      ]
+    },
+    "cel-oppo-a6c-128-gb": {
+      "idWebActual": "cel-oppo-a6c",
+      "anclaFicha": "ficha-cel-oppo-a6c",
+      "nombreModeloVisual": "A6c",
+      "portada": "assets/3a634c6ec7aa107497c9d297.webp",
+      "galeria": [
+        "assets/3a634c6ec7aa107497c9d297.webp",
+        "assets/00287640e236aa21914c6cfa.webp",
+        "assets/ec3f19828b4d50434ed81d1b.png"
+      ]
+    },
+    "pan-hisense-43a60sv": {
+      "idWebActual": "tv-hisense43",
+      "anclaFicha": "ficha-tv-hisense43",
+      "nombreModeloVisual": "43A60SV",
+      "portada": "assets/hisense-43a60sv-portada.jpg",
+      "galeria": [
+        "assets/hisense-43a60sv-portada.jpg"
+      ]
+    },
+    "pan-hisense-50a65nv": {
+      "idWebActual": "tv-hisense50",
+      "anclaFicha": "ficha-tv-hisense50",
+      "nombreModeloVisual": "50A65NV",
+      "portada": "assets/hisense-50a65nv-portada.jpg",
+      "galeria": [
+        "assets/hisense-50a65nv-portada.jpg"
+      ]
+    },
+    "pan-tcl-50q5k": {
+      "idWebActual": "tv-tcl50",
+      "anclaFicha": "ficha-tv-tcl50",
+      "nombreModeloVisual": "50Q5K",
+      "portada": "assets/tcl-50q5k-portada.jpg",
+      "galeria": [
+        "assets/tcl-50q5k-portada.jpg"
+      ]
+    },
+    "pan-hisense-65a6nv": {
+      "idWebActual": "tv-hisense65",
+      "anclaFicha": "ficha-tv-hisense65",
+      "nombreModeloVisual": "65A6NV",
+      "portada": "assets/hisense-65a6nv-portada.jpg",
+      "galeria": [
+        "assets/hisense-65a6nv-portada.jpg"
+      ]
+    },
+    "mot-bds-thunder-190": {
+      "idWebActual": "moto-thunder",
+      "anclaFicha": "ficha-moto-thunder",
+      "nombreModeloVisual": "Thunder 190",
+      "portada": "assets/bds-thunder-190.jpg",
+      "galeria": [
+        "assets/bds-thunder-190.jpg"
+      ]
+    },
+    "mot-bds-castoro-180": {
+      "idWebActual": "moto-castoro",
+      "anclaFicha": "ficha-moto-castoro",
+      "nombreModeloVisual": "Castoro 180",
+      "portada": "assets/bds-castoro-180.png",
+      "galeria": [
+        "assets/bds-castoro-180.png"
+      ]
+    },
+    "mot-veloci-razzer-gtr": {
+      "idWebActual": "moto-razzer",
+      "anclaFicha": "ficha-moto-razzer",
+      "nombreModeloVisual": "Razzer GTR",
+      "portada": "assets/veloci-razzer-gtr.jpg",
+      "galeria": [
+        "assets/veloci-razzer-gtr.jpg"
+      ]
+    },
+    "bic-kiwo-sh801": {
+      "idWebActual": "bici-kiwo-sh801",
+      "anclaFicha": "ficha-bici-kiwo-sh801",
+      "nombreModeloVisual": "SH801",
+      "portada": "assets/kiwo-sh801-roja.png",
+      "galeria": [
+        "assets/kiwo-sh801-roja.png"
+      ]
+    }
+  }
+}

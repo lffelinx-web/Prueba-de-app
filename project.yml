@@ -24,6 +24,11 @@ targets:
       - path: App
         excludes:
           - Info.plist
+      # Real commercial catalogue for the local test version (JSON + images), kept as a folder
+      # so the bundle keeps the relative paths of mapa_imagenes_web.json.
+      - path: Recursos/CatalogoComercialReal
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lfaz.centrodedatos

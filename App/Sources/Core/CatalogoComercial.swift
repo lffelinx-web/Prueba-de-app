@@ -111,6 +111,17 @@ struct ProductoComercial: Codable, Equatable, Identifiable {
     var notasInternas: String = ""
     /// Milliseconds since 1970 of the last draft change.
     var actualizado: Double = 0
+    /// Private. False for imported products whose stock and visibility still have to be
+    /// confirmed before the first publication; nil (products made in the app) counts as confirmed.
+    var confirmado: Bool?
+
+    var porConfirmar: Bool { confirmado == false }
+
+    /// Down payment and weekly payment known, number of weeks still to be confirmed.
+    /// Kept as is and never published as financing until the weeks are captured.
+    var plazoPendiente: Bool {
+        !categoria.calculoAutomatico && semanasManual == nil && engancheManual != nil && pagoSemanalManual != nil
+    }
 
     var nombreCompleto: String {
         [marca, modelo].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
@@ -166,9 +177,13 @@ enum AccionHistorial: String, Codable {
     case baja
     case publicacion
     case ajustes
+    case importacion
+    case confirmacion
 
     var nombre: String {
         switch self {
+        case .importacion: return "Importación"
+        case .confirmacion: return "Confirmación"
         case .alta: return "Alta"
         case .edicion: return "Edición"
         case .baja: return "Baja"
@@ -256,11 +271,11 @@ enum ValidacionComercial {
             }
         }
         if !p.categoria.calculoAutomatico {
-            let capturados = [p.semanasManual, p.engancheManual, p.pagoSemanalManual].compactMap { $0 }
-            if !capturados.isEmpty && capturados.count < 3 {
-                errores.append("Captura semanas, enganche y pago semanal, o deja los tres vacíos.")
-            } else if let semanas = p.semanasManual, let enganche = p.engancheManual, let pago = p.pagoSemanalManual {
-                if !(1...260).contains(semanas) { errores.append("Las semanas deben estar entre 1 y 260.") }
+            let importes = [p.engancheManual, p.pagoSemanalManual].compactMap { $0 }
+            if importes.count == 1 || (p.semanasManual != nil && importes.count < 2) {
+                errores.append("Captura enganche y pago semanal (las semanas pueden quedar pendientes), o deja los tres vacíos.")
+            } else if let enganche = p.engancheManual, let pago = p.pagoSemanalManual {
+                if let semanas = p.semanasManual, !(1...260).contains(semanas) { errores.append("Las semanas deben estar entre 1 y 260.") }
                 if enganche < 0 || enganche >= p.precioContado { errores.append("El enganche debe ser menor al precio de contado.") }
                 if pago <= 0 { errores.append("El pago semanal debe ser mayor a cero.") }
             }
@@ -364,6 +379,7 @@ enum Comparacion {
         agregar(&c, "Imagen", a?.imagenURL ?? vacio, b?.imagenURL ?? vacio)
         agregar(&c, "Orden", a.map { String($0.orden) } ?? vacio, b.map { String($0.orden) } ?? vacio)
         agregar(&c, "Notas internas", a?.notasInternas ?? vacio, b?.notasInternas ?? vacio)
+        agregar(&c, "Confirmado", a.map { si(!$0.porConfirmar) } ?? vacio, b.map { si(!$0.porConfirmar) } ?? vacio)
         return c
     }
 

@@ -1,0 +1,61 @@
+{
+  "nota": "Solo para importación local: semanas pendientes de confirmar por Luis Felipe. No publicar este archivo ni aplicar fórmula de celulares.",
+  "productos": {
+    "pan-hisense-43a60sv": {
+      "id": "pan-hisense-43a60sv",
+      "enganche": 215,
+      "pagoSemanal": 319,
+      "semanas": null,
+      "calculado": false
+    },
+    "pan-hisense-50a65nv": {
+      "id": "pan-hisense-50a65nv",
+      "enganche": 300,
+      "pagoSemanal": 445,
+      "semanas": null,
+      "calculado": false
+    },
+    "pan-tcl-50q5k": {
+      "id": "pan-tcl-50q5k",
+      "enganche": 350,
+      "pagoSemanal": 519,
+      "semanas": null,
+      "calculado": false
+    },
+    "pan-hisense-65a6nv": {
+      "id": "pan-hisense-65a6nv",
+      "enganche": 450,
+      "pagoSemanal": 667,
+      "semanas": null,
+      "calculado": false
+    },
+    "mot-bds-thunder-190": {
+      "id": "mot-bds-thunder-190",
+      "enganche": 810,
+      "pagoSemanal": 463,
+      "semanas": null,
+      "calculado": false
+    },
+    "mot-bds-castoro-180": {
+      "id": "mot-bds-castoro-180",
+      "enganche": 1005,
+      "pagoSemanal": 574,
+      "semanas": null,
+      "calculado": false
+    },
+    "mot-veloci-razzer-gtr": {
+      "id": "mot-veloci-razzer-gtr",
+      "enganche": 1065,
+      "pagoSemanal": 609,
+      "semanas": null,
+      "calculado": false
+    },
+    "bic-kiwo-sh801": {
+      "id": "bic-kiwo-sh801",
+      "enganche": 800,
+      "pagoSemanal": 409,
+      "semanas": null,
+      "calculado": false
+    }
+  }
+}

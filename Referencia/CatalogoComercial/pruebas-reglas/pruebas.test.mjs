@@ -1,0 +1,270 @@
+// Rules tests for the commercial catalogue, run against Firebase Emulator Suite only.
+// Payloads mirror what CatalogoComercialStore / FuenteFirebaseCatalogo write (Swift Codable).
+import { after, before, beforeEach, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
+
+const PUB = 'catalogo_comercial_publico';
+const ADM = 'catalogo_comercial_admin';
+const catalogoReal = JSON.parse(readFileSync(new URL('../../../Recursos/CatalogoComercialReal/catalogo_real.json', import.meta.url)));
+
+let env;
+const accesos = {
+  admin: { activo: true, rol: 'admin', perfilId: 'admin' },
+  admin2: { activo: true, rol: 'admin', perfilId: 'admin2' },
+  inactivo: { activo: false, rol: 'admin', perfilId: 'inactivo' },
+  asesor: { activo: true, rol: 'asesor', perfilId: 'asesor' },
+};
+
+const db = (uid) => (uid ? env.authenticatedContext(uid) : env.unauthenticatedContext()).database();
+const ahora = () => Date.now();
+let contador = 0;
+const pushId = () => `-Ntest${String(++contador).padStart(6, '0')}`;
+
+/** A draft as `ProductoComercial` encodes it. */
+const borrador = (extra = {}) => ({
+  id: 'cel-samsung-galaxy-a07-128-gb', categoria: 'celulares', marca: 'Samsung', modelo: 'Galaxy A07 128 GB',
+  descripcion: '4 GB RAM · 128 GB', precioContado: 3399, oferta: { activa: true, precioAnterior: 3499 },
+  disponibilidad: 'disponible', visible: true, imagenURL: '', orden: 1,
+  notasInternas: 'Importado…', actualizado: ahora(), confirmado: false, ...extra,
+});
+
+const entrada = (uid, id, accion = 'edicion', extra = {}) => ({
+  id, ts: ahora(), accion, productoId: 'cel-samsung-galaxy-a07-128-gb', producto: 'Samsung Galaxy A07 128 GB',
+  autorUid: uid, autorNombre: 'Admin', cambios: [{ campo: 'Precio de contado', antes: '$3,499', despues: '$3,399' }], ...extra,
+});
+
+/** The multi-path write of `FuenteFirebaseCatalogo.publicar`. */
+function publicacion(uid, productos, version, extraMeta = {}) {
+  const id = pushId();
+  const total = Object.keys(productos).length;
+  return {
+    [`${PUB}/productos`]: total ? productos : null,
+    [`${PUB}/meta`]: { esquema: 1, version, publicado: ahora(), totalProductos: total, ...extraMeta },
+    [`${ADM}/publicaciones/${id}`]: { ts: ahora(), version, total, autorUid: uid },
+    [`${ADM}/historial/${id}`]: entrada(uid, id, 'publicacion', { productoId: null, producto: null }),
+  };
+}
+
+const unProducto = () => ({ 'cel-samsung-galaxy-a07-128-gb': structuredClone(catalogoReal.productos['cel-samsung-galaxy-a07-128-gb']) });
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-catalogo-comercial',
+    database: { rules: readFileSync(new URL('reglas-emulador.json', import.meta.url), 'utf8'), host: '127.0.0.1', port: 9000 },
+  });
+});
+
+after(async () => { await env?.cleanup(); });
+
+beforeEach(async () => {
+  await env.clearDatabase();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.database().ref().set({
+      ca_accesos: accesos,
+      ca_clientes: { c1: { nombre: 'Cliente privado', telefono: '5550000000' } },
+      [PUB]: { meta: { esquema: 1, version: 1, publicado: 1, totalProductos: 1 }, productos: unProducto() },
+      [ADM]: {
+        borradores: { 'cel-samsung-galaxy-a07-128-gb': borrador() },
+        historial: { '-Nprevio': entrada('admin', '-Nprevio') },
+        publicaciones: { '-Nprevio': { ts: 1, version: 1, total: 1, autorUid: 'admin' } },
+        ajustes: { ocultarAgotados: true },
+      },
+    });
+  });
+});
+
+describe('visitante (sin sesión)', () => {
+  test('lee solo el nodo público', async () => {
+    await assertSucceeds(db(null).ref(PUB).get());
+    await assertSucceeds(db(null).ref(`${PUB}/productos`).get());
+    await assertFails(db(null).ref().get());
+    await assertFails(db(null).ref(ADM).get());
+    await assertFails(db(null).ref(`${ADM}/borradores`).get());
+    await assertFails(db(null).ref(`${ADM}/historial`).get());
+    await assertFails(db(null).ref('ca_clientes').get());
+    await assertFails(db(null).ref('ca_accesos').get());
+  });
+
+  test('no escribe nada', async () => {
+    await assertFails(db(null).ref(`${PUB}/productos/cel-samsung-galaxy-a07-128-gb/precioContado`).set(1));
+    await assertFails(db(null).ref(PUB).remove());
+    await assertFails(db(null).ref().update(publicacion('nadie', unProducto(), 2)));
+  });
+});
+
+for (const quien of ['asesor', 'inactivo']) {
+  describe(`${quien === 'asesor' ? 'asesor' : 'admin inactivo'}`, () => {
+    test('no lee borradores, historial ni ajustes', async () => {
+      await assertFails(db(quien).ref(ADM).get());
+      await assertFails(db(quien).ref(`${ADM}/borradores`).get());
+      await assertFails(db(quien).ref(`${ADM}/historial`).get());
+      await assertFails(db(quien).ref(`${ADM}/ajustes`).get());
+      await assertSucceeds(db(quien).ref(PUB).get());
+    });
+
+    test('no guarda, no publica, no borra', async () => {
+      const id = pushId();
+      await assertFails(db(quien).ref().update({
+        [`${ADM}/borradores/cel-samsung-galaxy-a07-128-gb`]: borrador({ precioContado: 3299 }),
+        [`${ADM}/historial/${id}`]: entrada(quien, id),
+      }));
+      await assertFails(db(quien).ref().update(publicacion(quien, unProducto(), 2)));
+      await assertFails(db(quien).ref(`${ADM}/ajustes`).set({ ocultarAgotados: false }));
+      await assertFails(db(quien).ref(`${ADM}/borradores/cel-samsung-galaxy-a07-128-gb`).remove());
+    });
+  });
+}
+
+describe('admin activo', () => {
+  test('lee todo el catálogo comercial', async () => {
+    await assertSucceeds(db('admin').ref(ADM).get());
+    await assertSucceeds(db('admin').ref(PUB).get());
+  });
+
+  test('guarda un borrador con su entrada de historial (como CatalogoComercialStore.guardar)', async () => {
+    const id = pushId();
+    await assertSucceeds(db('admin').ref().update({
+      [`${ADM}/borradores/cel-samsung-galaxy-a07-128-gb`]: borrador({ precioContado: 3299, confirmado: true }),
+      [`${ADM}/historial/${id}`]: entrada('admin', id),
+    }));
+  });
+
+  test('borradores: plazo pendiente (sin semanas) y elimina con historial', async () => {
+    const id = pushId();
+    await assertSucceeds(db('admin').ref().update({
+      [`${ADM}/borradores/mot-bds-thunder-190`]: borrador({
+        id: 'mot-bds-thunder-190', categoria: 'motos', marca: 'BDS', modelo: 'Thunder 190', precioContado: 23999,
+        oferta: { activa: false }, engancheManual: 810, pagoSemanalManual: 463,
+      }),
+      [`${ADM}/historial/${id}`]: entrada('admin', id, 'alta'),
+    }));
+    const id2 = pushId();
+    await assertSucceeds(db('admin').ref().update({
+      [`${ADM}/borradores/mot-bds-thunder-190`]: null,
+      [`${ADM}/historial/${id2}`]: entrada('admin', id2, 'baja'),
+    }));
+  });
+
+  test('guarda ajustes', async () => {
+    const id = pushId();
+    await assertSucceeds(db('admin').ref().update({
+      [`${ADM}/ajustes`]: { ocultarAgotados: false },
+      [`${ADM}/historial/${id}`]: entrada('admin', id, 'ajustes'),
+    }));
+    await assertFails(db('admin').ref(`${ADM}/ajustes`).set({ ocultarAgotados: false, otro: 1 }));
+  });
+
+  test('publica el catálogo real completo de forma atómica', async () => {
+    await assertSucceeds(db('admin').ref().update(publicacion('admin', catalogoReal.productos, 2)));
+    const snap = await db(null).ref(`${PUB}/productos`).get();
+    assert.equal(Object.keys(snap.val()).length, 31);
+    const meta = (await db(null).ref(`${PUB}/meta`).get()).val();
+    assert.equal(meta.version, 2);
+    assert.equal(meta.totalProductos, 31);
+  });
+
+  test('una publicación con un producto inválido no escribe nada', async () => {
+    const productos = structuredClone(catalogoReal.productos);
+    productos['cel-samsung-galaxy-a17-128-gb'].financiamiento.enganche = 401;
+    await assertFails(db('admin').ref().update(publicacion('admin', productos, 2)));
+    const meta = (await db(null).ref(`${PUB}/meta`).get()).val();
+    assert.equal(meta.version, 1, 'meta sin cambios');
+    assert.equal(Object.keys((await db(null).ref(`${PUB}/productos`).get()).val()).length, 1, 'productos sin cambios');
+    assert.equal((await db('admin').ref(`${ADM}/publicaciones`).get()).numChildren(), 1, 'sin registro de publicación');
+  });
+
+  test('vaciar el catálogo publica cero productos', async () => {
+    await assertSucceeds(db('admin').ref().update(publicacion('admin', {}, 2)));
+  });
+});
+
+describe('historial y publicaciones son de solo alta', () => {
+  for (const quien of ['admin', 'admin2']) {
+    test(`${quien}: no modifica ni elimina entradas existentes`, async () => {
+      await assertFails(db(quien).ref(`${ADM}/historial/-Nprevio/autorNombre`).set('Otro'));
+      await assertFails(db(quien).ref(`${ADM}/historial/-Nprevio`).set(entrada(quien, '-Nprevio')));
+      await assertFails(db(quien).ref(`${ADM}/historial/-Nprevio`).remove());
+      await assertFails(db(quien).ref(`${ADM}/publicaciones/-Nprevio`).remove());
+      await assertFails(db(quien).ref(`${ADM}/publicaciones/-Nprevio/version`).set(9));
+    });
+
+    test(`${quien}: no borra los nodos superiores`, async () => {
+      await assertFails(db(quien).ref(`${ADM}/historial`).remove());
+      await assertFails(db(quien).ref(`${ADM}/publicaciones`).remove());
+      await assertFails(db(quien).ref(`${ADM}/borradores`).remove());
+      await assertFails(db(quien).ref(ADM).remove());
+      await assertFails(db(quien).ref(PUB).remove());
+      await assertFails(db(quien).ref().remove());
+      await assertFails(db(quien).ref().update({ [`${ADM}/historial`]: null, [`${ADM}/borradores/x`]: null }));
+      await assertFails(db(quien).ref().update({ [`${ADM}/historial/-Nprevio`]: null, [`${PUB}/meta/version`]: 2 }));
+    });
+  }
+
+  test('una entrada nueva debe llevar al autor autenticado', async () => {
+    const id = pushId();
+    await assertFails(db('admin').ref(`${ADM}/historial/${id}`).set(entrada('admin2', id)));
+    await assertSucceeds(db('admin').ref(`${ADM}/historial/${id}`).set(entrada('admin', id)));
+  });
+
+  test('un registro de publicación debe coincidir con la nueva versión publicada', async () => {
+    const id = pushId();
+    await assertFails(db('admin').ref().update({
+      [`${ADM}/publicaciones/${id}`]: { ts: ahora(), version: 1, total: 1, autorUid: 'admin' },
+      [`${ADM}/historial/${id}`]: entrada('admin', id, 'publicacion'),
+    }));
+  });
+});
+
+describe('nodo público: solo datos comerciales válidos', () => {
+  const conCambio = (cambiar) => {
+    const productos = unProducto();
+    cambiar(productos['cel-samsung-galaxy-a07-128-gb'], productos);
+    return publicacion('admin', productos, 2);
+  };
+
+  test('rechaza campos privados', async () => {
+    for (const campo of ['notasInternas', 'visible', 'confirmado', 'idWebActual', 'galeria']) {
+      await assertFails(db('admin').ref().update(conCambio((p) => { p[campo] = campo === 'visible' ? true : 'x'; })), campo);
+    }
+    await assertSucceeds(db('admin').ref().update(conCambio(() => {})));
+  });
+
+  test('rechaza importes no enteros y descuentos o financiamiento incongruentes', async () => {
+    const casos = {
+      'precio decimal': (p) => { p.precioContado = 3399.5; },
+      'descuento incongruente': (p) => { p.oferta.descuentoPorcentaje = 10; },
+      'precio anterior menor': (p) => { p.oferta.precioAnterior = 3000; },
+      'enganche fuera de fórmula': (p) => { p.financiamiento.enganche = 273; },
+      'semanal fuera de fórmula': (p) => { p.financiamiento.pagoSemanal = 160; },
+      'celular a 26 semanas': (p) => { p.financiamiento.semanas = 26; },
+      'celular sin financiamiento': (p) => { delete p.financiamiento; },
+      'celular marcado manual': (p) => { p.financiamiento.calculado = false; },
+      'imagen no https': (p) => { p.imagenURL = 'assets/x.webp'; },
+      'nombre distinto': (p) => { p.nombre = 'Otro'; },
+      'prefijo de otra categoría': (p) => { p.categoria = 'pantallas'; delete p.financiamiento; },
+      'id distinto a la clave': (p) => { p.id = 'cel-otro'; },
+    };
+    for (const [nombre, cambiar] of Object.entries(casos)) {
+      await assertFails(db('admin').ref().update(conCambio(cambiar)), nombre);
+    }
+    // Control: the same publication without the change is accepted.
+    await assertSucceeds(db('admin').ref().update(conCambio(() => {})));
+  });
+
+  test('acepta el redondeo de descuentos del esquema (bici 12.5 % → 13 %)', async () => {
+    const productos = { 'bic-kiwo-sh801': structuredClone(catalogoReal.productos['bic-kiwo-sh801']) };
+    assert.equal(productos['bic-kiwo-sh801'].oferta.descuentoPorcentaje, 13);
+    await assertSucceeds(db('admin').ref().update(publicacion('admin', productos, 2)));
+  });
+
+  test('rechaza metadatos incongruentes y rutas no permitidas', async () => {
+    await assertFails(db('admin').ref().update(publicacion('admin', unProducto(), 1)), 'versión repetida');
+    await assertFails(db('admin').ref().update(publicacion('admin', unProducto(), 3)), 'versión salteada');
+    await assertFails(db('admin').ref().update(publicacion('admin', unProducto(), 2, { esquema: 2 })), 'esquema');
+    await assertFails(db('admin').ref(`${PUB}/extra`).set({ a: 1 }), 'ruta pública no permitida');
+    await assertFails(db('admin').ref(`${ADM}/extra`).set({ a: 1 }), 'ruta admin no permitida');
+    await assertFails(db('admin').ref(`${PUB}/productos/cel-samsung-galaxy-a07-128-gb/precioContado`).set(3299), 'cambio suelto sin nueva versión');
+  });
+});

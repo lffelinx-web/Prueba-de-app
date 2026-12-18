@@ -1,6 +1,9 @@
 # Catálogo comercial: estructura en Firebase y esquema JSON
 
-Estado: **versión de prueba**. La app usa datos locales. La capa de Firebase está lista pero **no está conectada**. Las reglas de `reglas-propuestas.json` **no se han aplicado**.
+Estado: **versión de prueba**.
+- La app trabaja con datos locales y ya trae el catálogo real para importarlo.
+- La capa de Firebase está lista, pero **no está conectada**.
+- Las reglas de `reglas-propuestas.json` **no se han aplicado** a producción. Solo se probaron en Firebase Emulator Suite (ver §7).
 
 ## 1. Separación respecto a lo que ya existe
 
@@ -94,23 +97,97 @@ Recomendaciones:
 - Ordenar por `categoria` y luego por `orden`.
 - No calcular precios en la web. Mostrar `financiamiento` y `oferta` tal como vienen.
 
-## 5. Seguridad (propuesta en `reglas-propuestas.json`)
+## 5. Borrador privado (`catalogo_comercial_admin/borradores/<id>`)
 
-- **`catalogo_comercial_publico`:**
-  - Cualquiera puede leerlo.
-  - Solo pueden escribir quienes tengan `ca_accesos/<uid>.activo === true` y `rol === 'admin'`.
-  - Cada campo se valida y se rechazan los campos desconocidos.
-- **`catalogo_comercial_admin`:**
-  - Solo los administradores activos pueden leerlo y escribirlo.
-  - Las entradas de historial y de publicaciones no se pueden modificar una vez creadas. Además, `autorUid` debe ser el usuario que escribe.
-- **El resto de la base no cambia.** En particular, la raíz **no** debe tener `".read": true`. Antes de aplicar la propuesta hay que comprobar que las reglas actuales no den lectura amplia en un nivel superior.
+Es el producto completo tal como se edita en la app (`ProductoComercial`). Nunca se publica tal cual.
+
+| Campo | Notas |
+|---|---|
+| `id`, `categoria`, `marca`, `modelo`, `descripcion`, `precioContado`, `disponibilidad`, `imagenURL`, `orden` | Igual que en la versión pública |
+| `oferta.activa`, `oferta.precioAnterior` | El precio anterior se guarda aunque la oferta esté apagada |
+| `semanasManual`, `engancheManual`, `pagoSemanalManual` | Solo en categorías que no son celulares. **Plazo pendiente**: si hay enganche y pago pero no hay semanas, los importes se conservan y no se publica financiamiento hasta capturar las semanas |
+| `visible` | Privado. Si es `false`, el producto no sale en la web |
+| `confirmado` | Privado. Es `false` en los productos importados hasta que se confirmen existencias y visibilidad; con algún producto sin confirmar no se puede publicar |
+| `notasInternas` | Privado |
+| `actualizado` | ms de la última edición |
+
+## 6. Seguridad (propuesta en `reglas-propuestas.json`)
+
+Las observaciones de revisión que ya se corrigieron:
+
+- **El nodo padre ya no da permiso de escritura.** Antes, `catalogo_comercial_admin` daba `.write` a nivel de nodo padre. Eso se heredaba y permitía borrar el historial y las publicaciones, porque `.validate` no se ejecuta al borrar. Ahora la escritura se da solo donde hace falta:
+  - `borradores/$id` y `ajustes`: administrador activo.
+  - `historial/$entrada` y `publicaciones/$p`: administrador activo, y **solo altas** (`!data.exists() && newData.exists()`). Además, `autorUid === auth.uid`.
+  - En el nodo público, la escritura está en `productos` y en `meta`, no en el nodo padre.
+  - Por lo tanto, ni siquiera un administrador puede borrar `catalogo_comercial_publico`, `catalogo_comercial_admin`, `historial`, `publicaciones` o `borradores` completos, ni modificar entradas ya escritas.
+- **Publicación atómica.** Todo se escribe en una sola actualización de varias rutas: `productos` completo, `meta`, `publicaciones/<id>` e `historial/<id>`, con el mismo `<id>`.
+  - Cualquier cambio en `productos` exige que `meta.version` suba exactamente 1.
+  - El registro de publicación debe llevar esa misma versión y tener su entrada de historial.
+  - Si un dato no es válido, no se escribe nada.
+- **Enteros.** Precios, importes, semanas, orden y porcentajes deben ser enteros (`val() % 1 === 0`).
+- **Consistencia en el nodo público:**
+  - El descuento corresponde al redondeo de `(anterior − contado) / anterior × 100`, y el precio anterior es mayor que el de contado.
+  - Un celular siempre lleva financiamiento a 52 semanas, `calculado: true`, con los importes exactos de la fórmula.
+  - Las demás categorías llevan `calculado: false`, y el enganche es menor que el precio.
+  - El `nombre` es la marca más el modelo.
+  - El prefijo del id corresponde a la categoría.
+  - `imagenURL` está vacía o empieza con `https://`.
+- **Campos privados.** En el nodo público se rechaza cualquier campo no listado (`$otro: false`): `notasInternas`, `visible`, `confirmado`, rutas de imágenes, etc. Tampoco se permiten rutas desconocidas en ninguno de los dos nodos.
+- **Metadatos.** `esquema === 1`, `version` = anterior + 1, y `publicado` es un entero no mayor que `now + 5 min`.
+  - Límite: las reglas de Realtime Database no pueden contar hijos, así que `totalProductos` no se puede comprobar contra el número real de productos. Lo calcula la app.
+
+Antes de conectar todavía hay que:
+
+- **Revisar el archivo real de reglas de producción.** No lo he visto. Hay que confirmar que la raíz no tenga `.read` ni `.write`, y que ninguna regla superior dé permisos amplios que se hereden. En Realtime Database un permiso concedido arriba no se puede quitar abajo.
+- Agregar el fragmento a esas reglas sin tocar las demás ramas. Esto requiere autorización.
 
 La app revisa `Store.esAdmin` en la interfaz y otra vez en cada escritura (`CatalogoComercialStore`). Aun así, la protección real la dan estas reglas en el servidor.
 
-## 6. Pasos para conectar
+## 7. Pruebas de reglas con el emulador
 
-1. Recibir el catálogo real y cargarlo como borradores. Puede ser con una importación o capturándolo en la app.
-2. Revisar juntos las reglas actuales de producción. Después, agregar el fragmento propuesto y probarlo en el simulador de reglas de Firebase.
-3. En `CatalogoComercialView`, cambiar `FuenteLocalCatalogo.compartida` por `FuenteFirebaseCatalogo(raiz: store.raiz)`.
-4. Hacer una primera publicación y verificar que el catálogo web la lee.
-5. Autorizar el paso a `main` para TestFlight.
+Están en `pruebas-reglas/`:
+- `preparar.mjs` arma `reglas-emulador.json` con la propuesta y unas reglas mínimas que sustituyen a `ca_accesos` y `ca_clientes`.
+- `pruebas.test.mjs` contiene las pruebas.
+
+Para correrlas se necesita Node 18 o superior y Java 11 o superior:
+
+```
+cd Referencia/CatalogoComercial/pruebas-reglas
+npm install
+npm test
+```
+
+Qué cubren:
+- **Visitante:** lee solo el nodo público; no lee la raíz, `ca_clientes` ni `ca_accesos`.
+- **Asesor y administrador inactivo:** no leen borradores, historial ni ajustes, y no escriben.
+- **Administrador activo:**
+  - guarda borradores, incluido uno con plazo pendiente, junto con su historial;
+  - borra borradores y guarda ajustes;
+  - publica los 31 productos reales en una sola escritura atómica;
+  - una publicación con un producto inválido no escribe nada.
+- **Historial y publicaciones:** nadie las altera ni las borra, y tampoco los nodos superiores (con y sin escrituras de varias rutas).
+- **Nodo público:** rechaza campos privados, decimales, descuentos y fórmulas incongruentes, metadatos incorrectos y rutas no permitidas.
+
+## 8. Catálogo real e importación
+
+- El catálogo real viene en `Recursos/CatalogoComercialReal/` y está incluido en la app como carpeta: `catalogo_real.json`, `cotizaciones_manuales_pendientes.json`, `mapa_imagenes_web.json` y `assets/` (77 imágenes).
+- **Importación:**
+  - Se hace desde *Catálogo comercial → Importar catálogo real*, con vista previa: nuevos, sin cambios, con ediciones locales y errores.
+  - Respeta los 31 ids del archivo; no genera ids nuevos.
+  - Una reimportación no duplica. Un producto editado en la app no se sobrescribe a menos que se active «Reemplazar mis ediciones».
+  - Importar no publica nada.
+- **Al importar:**
+  - Cada producto queda `confirmado: false` y `visible: true`, con `imagenURL` vacía.
+  - En los celulares se comprueba que el financiamiento coincida con la fórmula.
+  - Las 8 cotizaciones pendientes quedan con enganche y pago, y sin semanas.
+- **Imágenes.** Solo se ven en la app para revisión: en la lista, en el editor (galería) y en la vista previa. No se escriben como URL. Para enlazarlas con las galerías y fichas actuales de la web se usan los ids y el mapa (`idWebActual`, `anclaFicha`).
+
+## 9. Pasos para conectar
+
+1. Confirmar las semanas de las 8 cotizaciones pendientes.
+2. Confirmar existencias y visibilidad de los productos.
+3. Revisar juntos las reglas actuales de producción. Después, agregar el fragmento propuesto, que ya se probó en el emulador.
+4. Definir el alojamiento HTTPS de las imágenes, si la web lo va a leer desde aquí.
+5. En `CatalogoComercialView`, cambiar `FuenteLocalCatalogo.compartida` por `FuenteFirebaseCatalogo(raiz: store.raiz)`.
+6. Hacer una primera publicación y verificar que el catálogo web la lee como describe este documento.
+7. Autorizar el paso a `main` para TestFlight.

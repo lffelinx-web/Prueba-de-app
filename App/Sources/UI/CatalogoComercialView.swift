@@ -27,6 +27,8 @@ private struct ContenidoCatalogoComercial: View {
     @State private var busqueda = ""
     @State private var editando: ProductoEditable?
     @State private var viendoPublicacion = false
+    @State private var importando = false
+    @State private var soloPendientes = false
     @State private var confirmacion: Confirmacion?
 
     init(catalogo: @autoclosure @escaping () -> CatalogoComercialStore) {
@@ -41,18 +43,56 @@ private struct ContenidoCatalogoComercial: View {
 
     var body: some View {
         let lista = catalogo.filtrar(categoria: categoria, marca: marca, busqueda: busqueda)
+            .filter { !soloPendientes || $0.plazoPendiente || $0.porConfirmar }
         let pendientes = catalogo.diferencia.total
+        let plazos = catalogo.plazosPendientes.count
+        let sinConfirmar = catalogo.porConfirmar.count
         List {
             if catalogo.fuente.esLocal {
                 Section {
                     Label {
-                        Text("Versión de prueba con datos locales. Los cambios se quedan en este iPhone; nada se envía a Firebase ni al catálogo web.")
+                        Text("Versión de prueba local. Los cambios y las publicaciones se quedan en este iPhone; nada se envía a Firebase ni al catálogo web.")
                             .font(Tipo.detalle)
                     } icon: {
                         Image(systemName: "flask").foregroundStyle(Tema.advertencia)
                     }
                 }
                 .listRowBackground(Tema.advertencia.opacity(0.12))
+            }
+
+            if catalogo.cargado && catalogo.estado.borradores.isEmpty {
+                Section {
+                    Button { importando = true } label: {
+                        Label("Importar catálogo real", systemImage: "square.and.arrow.down")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                } footer: {
+                    Text("Carga los productos del catálogo web como borradores locales. Antes de importar verás una vista previa; no se publica nada.")
+                }
+                .seccionTema()
+            }
+
+            if plazos > 0 || sinConfirmar > 0 {
+                Section {
+                    Button { soloPendientes.toggle() } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tema.advertencia)
+                            VStack(alignment: .leading, spacing: 2) {
+                                if sinConfirmar > 0 {
+                                    Text("\(sinConfirmar) por confirmar existencias y visibilidad").font(.system(size: 14, weight: .semibold))
+                                }
+                                if plazos > 0 {
+                                    Text("\(plazos) plazo\(plazos == 1 ? "" : "s") pendiente\(plazos == 1 ? "" : "s") de confirmar").font(.system(size: 14, weight: .semibold))
+                                }
+                            }
+                            .foregroundStyle(Tema.texto)
+                            Spacer()
+                            Text(soloPendientes ? "Ver todos" : "Ver").font(Tipo.boton).foregroundStyle(Tema.acento)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .seccionTema()
             }
 
             Section {
@@ -106,6 +146,9 @@ private struct ContenidoCatalogoComercial: View {
                             }
                         }
                     } label: { Label("Nuevo producto", systemImage: "plus") }
+                    Button { importando = true } label: {
+                        Label("Importar catálogo real…", systemImage: "square.and.arrow.down")
+                    }
                     NavigationLink { HistorialCatalogoView(catalogo: catalogo) } label: {
                         Label("Historial de cambios", systemImage: "clock.arrow.circlepath")
                     }
@@ -119,10 +162,10 @@ private struct ContenidoCatalogoComercial: View {
                     if catalogo.fuente.esLocal {
                         Divider()
                         Button(role: .destructive) {
-                            confirmacion = Confirmacion(titulo: "Restablecer datos de prueba", mensaje: "Se borran los cambios hechos en esta versión de prueba.", boton: "Restablecer", destructivo: true) {
+                            confirmacion = Confirmacion(titulo: "Borrar datos locales", mensaje: "Se borran los borradores, las publicaciones simuladas y el historial de esta prueba en este iPhone. Después puedes volver a importar el catálogo.", boton: "Borrar", destructivo: true) {
                                 accion { try await catalogo.restablecerPrueba() }
                             }
-                        } label: { Label("Restablecer datos de prueba", systemImage: "arrow.counterclockwise") }
+                        } label: { Label("Borrar datos locales de prueba", systemImage: "trash") }
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -160,6 +203,9 @@ private struct ContenidoCatalogoComercial: View {
         }
         .sheet(isPresented: $viendoPublicacion) {
             PublicacionCatalogoView(catalogo: catalogo).capaDeEstado()
+        }
+        .sheet(isPresented: $importando) {
+            ImportacionCatalogoView(catalogo: catalogo).capaDeEstado()
         }
         .confirmacion($confirmacion)
     }
@@ -243,8 +289,14 @@ struct FilaProductoComercial: View {
     var body: some View {
         let descuento = producto.oferta.activa ? CalculoComercial.descuento(precioAnterior: producto.oferta.precioAnterior, precioActual: producto.precioContado) : nil
         HStack(alignment: .top, spacing: 12) {
-            IconoCuadro(sistema: producto.categoria.icono, color: Tema.Seccion.azul, lado: 34)
-                .opacity(producto.visible ? 1 : 0.45)
+            Group {
+                if let portada = RecursosCatalogoReal.imagenes(producto.id)?.portada {
+                    ImagenCatalogoLocal(ruta: portada, lado: 44, icono: producto.categoria.icono)
+                } else {
+                    IconoCuadro(sistema: producto.categoria.icono, color: Tema.Seccion.azul, lado: 34)
+                }
+            }
+            .opacity(producto.visible ? 1 : 0.45)
             VStack(alignment: .leading, spacing: 3) {
                 Text(producto.modelo).font(Tipo.nombre).foregroundStyle(Tema.texto).lineLimit(1)
                 Text(producto.marca.isEmpty ? producto.categoria.nombre : "\(producto.marca) · \(producto.categoria.nombre)")
@@ -252,6 +304,12 @@ struct FilaProductoComercial: View {
                 HStack(spacing: 6) {
                     pastilla(producto.disponibilidad.nombre, Self.color(producto.disponibilidad))
                     estado
+                }
+                if producto.porConfirmar || producto.plazoPendiente {
+                    HStack(spacing: 6) {
+                        if producto.porConfirmar { pastilla("Por confirmar", Tema.advertencia) }
+                        if producto.plazoPendiente { pastilla("Plazo pendiente", Tema.advertencia) }
+                    }
                 }
             }
             Spacer(minLength: 4)
@@ -336,6 +394,32 @@ private struct EditorProductoComercial: View {
         let actual = armado
         NavigationStack {
             Form {
+                if let imagenes = RecursosCatalogoReal.imagenes(p.id) {
+                    Section {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(imagenes.galeria, id: \.self) { ruta in
+                                    ImagenCatalogoLocal(ruta: ruta, lado: 120, icono: p.categoria.icono)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Imágenes locales (\(imagenes.galeria.count))")
+                    } footer: {
+                        Text("Ficha web actual: \(imagenes.idWebActual) · \(imagenes.anclaFicha). Solo para revisar; no se publican como enlace.")
+                    }
+                    .seccionTema()
+                }
+
+                if p.porConfirmar || p.confirmado == true {
+                    Section {
+                        Toggle("Existencias y visibilidad confirmadas", isOn: Binding(get: { p.confirmado != false }, set: { p.confirmado = $0 }))
+                    } footer: {
+                        Text("La disponibilidad importada es provisional. Confírmala antes de la primera publicación.")
+                    }
+                    .seccionTema()
+                }
+
                 Section("Producto") {
                     Picker("Categoría", selection: $p.categoria) {
                         ForEach(CategoriaComercial.allCases) { Text($0.nombre).tag($0) }
@@ -382,6 +466,10 @@ private struct EditorProductoComercial: View {
                             Text("Captura el precio de contado.").foregroundStyle(Tema.apagado)
                         }
                     } else {
+                        if actual.plazoPendiente {
+                            Label("Plazo pendiente de confirmar. El enganche y el pago semanal se conservan; captura las semanas cuando las confirmes.", systemImage: "exclamationmark.triangle.fill")
+                                .font(Tipo.detalle).foregroundStyle(Tema.advertencia)
+                        }
                         campoPesos("Semanas", $semanas, prefijo: "")
                         campoPesos("Enganche", $enganche)
                         campoPesos("Pago semanal", $pago)
@@ -391,7 +479,7 @@ private struct EditorProductoComercial: View {
                 } footer: {
                     Text(p.categoria.calculoAutomatico
                          ? "Celulares e iPhone a 52 semanas: enganche = contado × 0.08 y pago semanal = contado × 0.046875, redondeados al peso."
-                         : "Captura los tres datos, o déjalos vacíos para no mostrar financiamiento.")
+                         : "Captura los tres datos, o déjalos vacíos para no mostrar financiamiento. Mientras falten las semanas no se publica el financiamiento.")
                 }
                 .seccionTema()
 
@@ -481,6 +569,15 @@ struct TarjetaProductoPublico: View {
     let producto: ProductoPublico
 
     var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            if let portada = RecursosCatalogoReal.imagenes(producto.id)?.portada {
+                ImagenCatalogoLocal(ruta: portada, lado: 72, icono: producto.categoria.icono)
+            }
+            datos
+        }
+    }
+
+    private var datos: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -526,6 +623,7 @@ private struct PublicacionCatalogoView: View {
 
     var body: some View {
         let diferencia = catalogo.diferencia
+        let porConfirmar = catalogo.porConfirmarPublicables
         let propuesto = catalogo.propuesto.values.sorted {
             if $0.categoria != $1.categoria {
                 return CategoriaComercial.allCases.firstIndex(of: $0.categoria)! < CategoriaComercial.allCases.firstIndex(of: $1.categoria)!
@@ -543,6 +641,22 @@ private struct PublicacionCatalogoView: View {
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+
+                if !porConfirmar.isEmpty {
+                    Section {
+                        Label("\(porConfirmar.count) producto\(porConfirmar.count == 1 ? "" : "s") importado\(porConfirmar.count == 1 ? "" : "s") sin confirmar existencias y visibilidad. No se puede publicar hasta confirmarlos.", systemImage: "exclamationmark.triangle.fill")
+                            .font(Tipo.detalle).foregroundStyle(Tema.advertencia)
+                        Button("Marcar los \(porConfirmar.count) como confirmados…") {
+                            confirmacion = Confirmacion(
+                                titulo: "Confirmar productos",
+                                mensaje: "¿Ya revisaste que los \(porConfirmar.count) productos tienen existencia y deben mostrarse en la web? Los que no, edítalos antes (agotado u oculto).",
+                                boton: "Sí, confirmar") {
+                                    do { try await catalogo.confirmar(porConfirmar.map(\.id)) } catch { store.avisar(error.localizedDescription, advertencia: true) }
+                                }
+                        }
+                    }
+                    .seccionTema()
+                }
 
                 if modo == 0 {
                     Section {
@@ -630,7 +744,8 @@ private struct PublicacionCatalogoView: View {
                             .background(Tema.acento, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .disabled(catalogo.trabajando)
+                    .disabled(catalogo.trabajando || !porConfirmar.isEmpty)
+                    .opacity(porConfirmar.isEmpty ? 1 : 0.45)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
                 }
@@ -712,5 +827,159 @@ private struct HistorialCatalogoView: View {
         case .publicacion: return Tema.morado
         case .ajustes: return Tema.apagado
         }
+    }
+}
+
+// MARK: - Local images
+
+/// A product image from the bundled package, downscaled off the main thread.
+struct ImagenCatalogoLocal: View {
+    let ruta: String
+    let lado: CGFloat
+    let icono: String
+    @State private var imagen: UIImage?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: lado * 0.18, style: .continuous).fill(Color.white)
+            if let imagen {
+                Image(uiImage: imagen).resizable().scaledToFit().padding(lado * 0.04)
+            } else {
+                Image(systemName: icono).font(.system(size: lado * 0.35)).foregroundStyle(Tema.apagado)
+            }
+        }
+        .frame(width: lado, height: lado * 1.2)
+        .clipShape(RoundedRectangle(cornerRadius: lado * 0.18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: lado * 0.18, style: .continuous).stroke(Tema.borde, lineWidth: 1))
+        .task(id: ruta) {
+            let ruta = ruta
+            let pixeles = lado * 1.2 * 3
+            imagen = await Task.detached(priority: .userInitiated) { RecursosCatalogoReal.miniatura(ruta, lado: pixeles) }.value
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Import
+
+private struct ImportacionCatalogoView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: Store
+    @ObservedObject var catalogo: CatalogoComercialStore
+    @State private var plan: PlanImportacion?
+    @State private var reemplazar = false
+    @State private var confirmacion: Confirmacion?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let plan {
+                    Section {
+                        HStack(spacing: 8) {
+                            resumen("Nuevos", plan.nuevos.count, Tema.exito)
+                            resumen("Sin cambios", plan.sinCambios.count, Tema.apagado)
+                            resumen("Editados", plan.conflictos.count, Tema.advertencia)
+                            resumen("Errores", plan.errores.count, Tema.peligro)
+                        }
+                    } footer: {
+                        Text("Origen: \(RecursosCatalogoReal.origen). Se importan como borradores locales, por confirmar y sin publicar.")
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+
+                    if !plan.errores.isEmpty {
+                        Section("No se importan") {
+                            ForEach(plan.errores, id: \.self) { Text($0).font(Tipo.detalle).foregroundStyle(Tema.peligro) }
+                        }
+                        .seccionTema()
+                    }
+                    if !plan.conflictos.isEmpty {
+                        Section {
+                            ForEach(plan.conflictos) { c in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(c.importado.nombreCompleto).font(Tipo.nombre)
+                                    ForEach(c.cambios, id: \.campo) { FilaCambio(cambio: $0) }
+                                }
+                            }
+                            Toggle("Reemplazar mis ediciones con el archivo", isOn: $reemplazar)
+                        } header: {
+                            Text("Ya existen con otros datos")
+                        } footer: {
+                            Text("Por omisión se conservan tus ediciones. Se muestra lo que cambiaría: valor actual → valor del archivo.")
+                        }
+                        .seccionTema()
+                    }
+                    if !plan.nuevos.isEmpty {
+                        Section("Se agregan (\(plan.nuevos.count))") {
+                            ForEach(plan.nuevos) { p in
+                                FilaProductoComercial(producto: p, estadoWeb: .nuevo)
+                            }
+                        }
+                        .seccionTema()
+                    }
+                    if !plan.advertencias.isEmpty {
+                        Section("Observaciones") {
+                            ForEach(plan.advertencias, id: \.self) { Text($0).font(Tipo.detalle).foregroundStyle(Tema.apagado) }
+                        }
+                        .seccionTema()
+                    }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                }
+            }
+            .fondoTema()
+            .navigationTitle("Importar catálogo real")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if let plan {
+                    let total = plan.nuevos.count + (reemplazar ? plan.conflictos.count : 0)
+                    Button {
+                        confirmacion = Confirmacion(
+                            titulo: "Importar \(total) producto\(total == 1 ? "" : "s")",
+                            mensaje: reemplazar && !plan.conflictos.isEmpty
+                                ? "Se reemplazarán \(plan.conflictos.count) productos editados. Nada se publica."
+                                : "Se guardan como borradores locales. Nada se publica.",
+                            boton: "Importar", destructivo: reemplazar && !plan.conflictos.isEmpty) {
+                                do {
+                                    let n = try await catalogo.importar(plan, reemplazarConflictos: reemplazar)
+                                    store.avisar("✓ \(n) producto\(n == 1 ? "" : "s") importado\(n == 1 ? "" : "s")")
+                                    dismiss()
+                                } catch {
+                                    store.avisar(error.localizedDescription, advertencia: true)
+                                }
+                            }
+                    } label: {
+                        Label(total == 0 ? "Nada que importar" : "Importar \(total) producto\(total == 1 ? "" : "s")", systemImage: "square.and.arrow.down")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(Tema.acento, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(total == 0 || catalogo.trabajando)
+                    .opacity(total == 0 ? 0.45 : 1)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+                }
+            }
+            .task {
+                guard plan == nil else { return }
+                plan = catalogo.planImportacion(RecursosCatalogoReal.paquete())
+            }
+            .confirmacion($confirmacion)
+        }
+    }
+
+    private func resumen(_ titulo: String, _ n: Int, _ color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text("\(n)").font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(n == 0 ? Tema.apagado : color)
+            Text(titulo).font(Tipo.etiqueta).foregroundStyle(Tema.apagado).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, minHeight: 60)
+        .background(Tema.superficie, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Tema.borde, lineWidth: 1))
     }
 }

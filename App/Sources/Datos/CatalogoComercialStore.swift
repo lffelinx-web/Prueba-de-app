@@ -1,5 +1,7 @@
 import FirebaseDatabase
 import Foundation
+import ImageIO
+import UIKit
 
 /// Everything the commercial catalogue module holds: private drafts, what is published,
 /// the change history and the settings.
@@ -33,7 +35,7 @@ final class FuenteLocalCatalogo: FuenteCatalogoComercial {
 
     static var archivoPredeterminado: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("catalogo-comercial-prueba.json")
+            .appendingPathComponent("catalogo-comercial-local.json")
     }
 
     let esLocal = true
@@ -41,7 +43,8 @@ final class FuenteLocalCatalogo: FuenteCatalogoComercial {
     private var estado: EstadoCatalogoComercial
 
     /// With no file the data lives only in memory (tests).
-    init(archivo: URL?, inicial: EstadoCatalogoComercial = DatosPruebaCatalogo.estado()) {
+    /// Starts empty: the real catalogue comes in through the explicit import, with preview.
+    init(archivo: URL?, inicial: EstadoCatalogoComercial = EstadoCatalogoComercial()) {
         self.archivo = archivo
         if let archivo, let datos = try? Data(contentsOf: archivo),
            let guardado = try? JSONDecoder().decode(EstadoCatalogoComercial.self, from: datos) {
@@ -78,9 +81,9 @@ final class FuenteLocalCatalogo: FuenteCatalogoComercial {
         try persistir()
     }
 
-    /// Back to the sample data.
+    /// Erases the local test data (drafts, simulated publications and history).
     func restablecer() throws {
-        estado = DatosPruebaCatalogo.estado()
+        estado = EstadoCatalogoComercial()
         try persistir()
     }
 
@@ -388,6 +391,10 @@ final class CatalogoComercialStore: ObservableObject {
         guard autorizado() else { throw ErrorAdmin("Solo administradores.") }
         let diferencia = diferencia
         guard !diferencia.vacia else { throw ErrorAdmin("No hay cambios por publicar.") }
+        let pendientes = porConfirmarPublicables.count
+        guard pendientes == 0 else {
+            throw ErrorAdmin("Confirma existencias y visibilidad de \(pendientes) producto\(pendientes == 1 ? "" : "s") antes de publicar.")
+        }
         let productos = propuesto
         let meta = MetaPublica(esquema: RutasCatalogoComercial.versionEsquema, version: (estado.meta?.version ?? 0) + 1,
                                publicado: reloj(), totalProductos: productos.count)
@@ -402,6 +409,53 @@ final class CatalogoComercialStore: ObservableObject {
         estado.publicados = productos
         estado.meta = meta
         estado.historial.append(entradaHistorial)
+    }
+
+    /// Imported products still waiting for stock/visibility confirmation that would reach the web.
+    var porConfirmarPublicables: [ProductoComercial] {
+        productos.filter { $0.porConfirmar && PublicacionComercial.publico($0, ajustes: estado.ajustes) != nil }
+    }
+
+    var porConfirmar: [ProductoComercial] { productos.filter(\.porConfirmar) }
+    var plazosPendientes: [ProductoComercial] { productos.filter(\.plazoPendiente) }
+
+    /// Marks products as checked (stock and visibility), one history entry each.
+    func confirmar(_ ids: [String]) async throws {
+        guard autorizado() else { throw ErrorAdmin("Solo administradores.") }
+        for id in ids {
+            guard var p = estado.borradores[id], p.porConfirmar else { continue }
+            let anterior = p
+            p.confirmado = true
+            p.actualizado = reloj()
+            let entrada = historial(.confirmacion, producto: p, cambios: Comparacion.borrador(anterior, p))
+            try await ejecutar { try await fuente.guardar(p, historial: entrada) }
+            estado.borradores[id] = p
+            estado.historial.append(entrada)
+        }
+    }
+
+    func planImportacion(_ paquete: PaqueteImportacion) -> PlanImportacion {
+        ImportadorCatalogo.plan(paquete, existentes: estado.borradores)
+    }
+
+    /// Writes the new products of the plan. Products that already exist with other data are
+    /// only replaced when `reemplazarConflictos` is true; nothing is published.
+    @discardableResult
+    func importar(_ plan: PlanImportacion, reemplazarConflictos: Bool) async throws -> Int {
+        guard autorizado() else { throw ErrorAdmin("Solo administradores.") }
+        var lista = plan.nuevos.filter { estado.borradores[$0.id] == nil }
+        if reemplazarConflictos { lista += plan.conflictos.map(\.importado) }
+        for importado in lista {
+            var p = importado
+            guard ValidacionComercial.errores(p).isEmpty else { continue }
+            let anterior = estado.borradores[p.id]
+            p.actualizado = reloj()
+            let entrada = historial(.importacion, producto: p, cambios: Comparacion.borrador(anterior, p))
+            try await ejecutar { try await fuente.guardar(p, historial: entrada) }
+            estado.borradores[p.id] = p
+            estado.historial.append(entrada)
+        }
+        return lista.count
     }
 
     func restablecerPrueba() async throws {
@@ -425,40 +479,57 @@ final class CatalogoComercialStore: ObservableObject {
     }
 }
 
-// MARK: - Sample data
+// MARK: - Real catalogue bundled for the local test version
 
-/// Test data for the first version of the module. It will be replaced by the real catalogue.
-enum DatosPruebaCatalogo {
-    static func estado() -> EstadoCatalogoComercial {
-        var e = EstadoCatalogoComercial()
-        let lista: [ProductoComercial] = [
-            ProductoComercial(id: "cel-samsung-galaxy-a06", categoria: .celulares, marca: "Samsung", modelo: "Galaxy A06 64 GB", precioContado: 3399, orden: 1),
-            ProductoComercial(id: "cel-motorola-moto-g35", categoria: .celulares, marca: "Motorola", modelo: "Moto G35 5G", precioContado: 4999,
-                              oferta: Oferta(activa: true, precioAnterior: 5699), orden: 2),
-            ProductoComercial(id: "cel-xiaomi-redmi-note-14", categoria: .celulares, marca: "Xiaomi", modelo: "Redmi Note 14", precioContado: 9499,
-                              disponibilidad: .pocasPiezas, orden: 3),
-            ProductoComercial(id: "cel-apple-iphone-13", categoria: .celulares, marca: "Apple", modelo: "iPhone 13 128 GB", precioContado: 10499, orden: 4),
-            ProductoComercial(id: "cel-apple-iphone-14", categoria: .celulares, marca: "Apple", modelo: "iPhone 14 128 GB", precioContado: 11299,
-                              disponibilidad: .agotado, orden: 5),
-            ProductoComercial(id: "pan-hisense-43-a4", categoria: .pantallas, marca: "Hisense", modelo: "43\" A4 Smart TV", precioContado: 5999,
-                              semanasManual: 52, engancheManual: 600, pagoSemanalManual: 290, orden: 1),
-            ProductoComercial(id: "mot-italika-ds150", categoria: .motos, marca: "Italika", modelo: "DS150", precioContado: 27999,
-                              semanasManual: 104, engancheManual: 2800, pagoSemanalManual: 420, orden: 1),
-            ProductoComercial(id: "bic-benotto-rodada-26", categoria: .bicis, marca: "Benotto", modelo: "Montaña rodada 26", precioContado: 3899, orden: 1),
-            ProductoComercial(id: "otr-bocina-bluetooth", categoria: .otros, marca: "", modelo: "Bocina Bluetooth", precioContado: 899, visible: false, orden: 1),
-        ]
-        for p in lista { e.borradores[p.id] = p }
-        // Start with an older publication so the preview has something to show.
-        var publicados = PublicacionComercial.catalogo(lista, ajustes: e.ajustes)
-        publicados["cel-samsung-galaxy-a06"]?.precioContado = 3599
-        if var p = publicados["cel-samsung-galaxy-a06"] {
-            let anterior = ProductoComercial(id: p.id, categoria: .celulares, marca: p.marca, modelo: p.modelo, precioContado: 3599)
-            p.financiamiento = CalculoComercial.financiamiento(anterior)
-            publicados[p.id] = p
+/// `Recursos/CatalogoComercialReal`, copied into the app as a folder.
+enum RecursosCatalogoReal {
+    static let origen = "catálogo web Macropay Nuevo Necaxa, revisión f2e7cd4 (17 dic 2026)"
+
+    static var carpeta: URL? {
+        Bundle(for: FuenteLocalCatalogo.self).url(forResource: "CatalogoComercialReal", withExtension: nil)
+    }
+
+    static func datos(_ nombre: String) -> Data? {
+        guard let url = carpeta?.appendingPathComponent(nombre) else { return nil }
+        return try? Data(contentsOf: url)
+    }
+
+    static func paquete() -> PaqueteImportacion {
+        guard let catalogo = datos("catalogo_real.json") else {
+            return PaqueteImportacion(errores: ["No se encontró catalogo_real.json en la app."])
         }
-        publicados["bic-benotto-rodada-26"] = nil
-        e.publicados = publicados
-        e.meta = MetaPublica(esquema: RutasCatalogoComercial.versionEsquema, version: 1, publicado: 0, totalProductos: publicados.count)
-        return e
+        return ImportadorCatalogo.convertir(catalogo: catalogo, cotizaciones: datos("cotizaciones_manuales_pendientes.json"), origen: origen)
+    }
+
+    static let mapa: MapaImagenes? = {
+        guard let datos = datos("mapa_imagenes_web.json") else { return nil }
+        return try? JSONDecoder().decode(MapaImagenes.self, from: datos)
+    }()
+
+    static func imagenes(_ id: String) -> ImagenesProducto? { mapa?.productos[id] }
+
+    /// Local file of a path from the map ("assets/…"); nil when it would leave the folder.
+    static func url(_ relativa: String) -> URL? {
+        guard let carpeta, !relativa.contains(".."), !relativa.hasPrefix("/") else { return nil }
+        let url = carpeta.appendingPathComponent(relativa)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    private static let cache = NSCache<NSString, UIImage>()
+
+    /// Downscaled image for previews (the originals are up to 1 MB each).
+    static func miniatura(_ relativa: String, lado: CGFloat) -> UIImage? {
+        let clave = "\(relativa)@\(Int(lado))" as NSString
+        if let img = cache.object(forKey: clave) { return img }
+        guard let url = url(relativa), let fuente = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let opciones: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: lado,
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(fuente, 0, opciones as CFDictionary) else { return nil }
+        let img = UIImage(cgImage: cg)
+        cache.setObject(img, forKey: clave)
+        return img
     }
 }

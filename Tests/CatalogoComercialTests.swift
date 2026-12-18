@@ -283,22 +283,6 @@ final class CatalogoComercialStoreTests: XCTestCase {
         XCTAssertTrue(s.estado.borradores.isEmpty)
     }
 
-    func testBusquedaYFiltros() async throws {
-        let s = store(inicial: DatosPruebaCatalogo.estado())
-        await s.cargar()
-        XCTAssertEqual(s.filtrar(categoria: nil, marca: nil, busqueda: "iphone").count, 2)
-        XCTAssertEqual(s.filtrar(categoria: .celulares, marca: "Apple", busqueda: "").count, 2)
-        XCTAssertEqual(s.filtrar(categoria: nil, marca: nil, busqueda: "montana").count, 1, "Sin acentos")
-        XCTAssertEqual(s.filtrar(categoria: .pantallas, marca: nil, busqueda: "").count, 1)
-        XCTAssertEqual(s.marcas(de: .celulares), ["Apple", "Motorola", "Samsung", "Xiaomi"])
-    }
-
-    func testDatosDePruebaValidos() {
-        let e = DatosPruebaCatalogo.estado()
-        for p in e.borradores.values { XCTAssertEqual(ValidacionComercial.errores(p), [], p.id) }
-        XCTAssertFalse(DiferenciaPublicacion.calcular(publicado: e.publicados, propuesto: PublicacionComercial.catalogo(Array(e.borradores.values), ajustes: e.ajustes)).vacia)
-    }
-
     func testPersistenciaLocal() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("cc-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -310,5 +294,306 @@ final class CatalogoComercialStoreTests: XCTestCase {
         let leido = try await otra.cargar()
         XCTAssertEqual(leido.borradores.count, 1)
         XCTAssertEqual(leido.historial.count, 1)
+    }
+}
+
+/// The real catalogue bundled in the app (Recursos/CatalogoComercialReal).
+@MainActor
+final class CatalogoRealTests: XCTestCase {
+    /// Contado prices of the 31 products, as on the website (revision f2e7cd4).
+    static let precios: [String: Int] = [
+            "bic-kiwo-sh801": 6999,
+            "cel-apple-iphone-15-128-gb": 11299,
+            "cel-honor-600-512-gb": 14499,
+            "cel-honor-magic-8-lite-256-gb": 8499,
+            "cel-honor-magic-8-lite-512-gb": 9999,
+            "cel-honor-play-20c-64-gb": 3799,
+            "cel-honor-x6e-128-gb": 5599,
+            "cel-honor-x7d-256-gb": 6799,
+            "cel-honor-x8d-256-gb": 7599,
+            "cel-motorola-edge-70-fusion-256-gb": 10499,
+            "cel-motorola-moto-g17-power-256-gb": 6499,
+            "cel-motorola-moto-g77-256-gb": 7999,
+            "cel-oppo-a6c-128-gb": 4999,
+            "cel-samsung-galaxy-a07-128-gb": 3399,
+            "cel-samsung-galaxy-a17-128-gb": 4999,
+            "cel-samsung-galaxy-a27-128-gb": 7499,
+            "cel-samsung-galaxy-a37-256-gb": 9499,
+            "cel-samsung-galaxy-a57-256-gb": 11499,
+            "cel-tecno-spark-go-3-128-gb": 3499,
+            "cel-tecno-spark-go-3-64-gb": 2999,
+            "cel-xiaomi-redmi-a7-64-gb": 2999,
+            "cel-xiaomi-redmi-a7-pro-128-gb": 3399,
+            "cel-xiaomi-redmi-note-15-256-gb": 6499,
+            "cel-xiaomi-redmi-note-15-pro-256-gb": 7599,
+            "mot-bds-castoro-180": 29999,
+            "mot-bds-thunder-190": 23999,
+            "mot-veloci-razzer-gtr": 31999,
+            "pan-hisense-43a60sv": 4299,
+            "pan-hisense-50a65nv": 5999,
+            "pan-hisense-65a6nv": 8999,
+            "pan-tcl-50q5k": 6999,
+    ]
+
+    /// The 18 offers: previous price, discount rounded per ESQUEMA.md.
+    static let ofertas: [String: (Int, Int)] = [
+            "bic-kiwo-sh801": (7999, 13),
+            "cel-apple-iphone-15-128-gb": (12999, 13),
+            "cel-honor-600-512-gb": (16999, 15),
+            "cel-honor-magic-8-lite-256-gb": (8999, 6),
+            "cel-honor-magic-8-lite-512-gb": (10999, 9),
+            "cel-honor-x8d-256-gb": (7999, 5),
+            "cel-motorola-edge-70-fusion-256-gb": (10999, 5),
+            "cel-samsung-galaxy-a07-128-gb": (3499, 3),
+            "cel-samsung-galaxy-a27-128-gb": (7599, 1),
+            "cel-samsung-galaxy-a37-256-gb": (10999, 14),
+            "cel-samsung-galaxy-a57-256-gb": (12999, 12),
+            "cel-xiaomi-redmi-a7-pro-128-gb": (3999, 15),
+            "mot-bds-castoro-180": (33999, 12),
+            "mot-veloci-razzer-gtr": (36499, 12),
+            "pan-hisense-43a60sv": (6599, 35),
+            "pan-hisense-50a65nv": (7999, 25),
+            "pan-hisense-65a6nv": (10999, 18),
+            "pan-tcl-50q5k": (9999, 30),
+    ]
+
+    /// Cell phones: down payment and weekly payment shown on the website.
+    static let celulares: [String: (Int, Int)] = [
+            "cel-apple-iphone-15-128-gb": (904, 530),
+            "cel-honor-600-512-gb": (1160, 680),
+            "cel-honor-magic-8-lite-256-gb": (680, 398),
+            "cel-honor-magic-8-lite-512-gb": (800, 469),
+            "cel-honor-play-20c-64-gb": (304, 178),
+            "cel-honor-x6e-128-gb": (448, 262),
+            "cel-honor-x7d-256-gb": (544, 319),
+            "cel-honor-x8d-256-gb": (608, 356),
+            "cel-motorola-edge-70-fusion-256-gb": (840, 492),
+            "cel-motorola-moto-g17-power-256-gb": (520, 305),
+            "cel-motorola-moto-g77-256-gb": (640, 375),
+            "cel-oppo-a6c-128-gb": (400, 234),
+            "cel-samsung-galaxy-a07-128-gb": (272, 159),
+            "cel-samsung-galaxy-a17-128-gb": (400, 234),
+            "cel-samsung-galaxy-a27-128-gb": (600, 352),
+            "cel-samsung-galaxy-a37-256-gb": (760, 445),
+            "cel-samsung-galaxy-a57-256-gb": (920, 539),
+            "cel-tecno-spark-go-3-128-gb": (280, 164),
+            "cel-tecno-spark-go-3-64-gb": (240, 141),
+            "cel-xiaomi-redmi-a7-64-gb": (240, 141),
+            "cel-xiaomi-redmi-a7-pro-128-gb": (272, 159),
+            "cel-xiaomi-redmi-note-15-256-gb": (520, 305),
+            "cel-xiaomi-redmi-note-15-pro-256-gb": (608, 356),
+    ]
+
+    /// The 8 quotes whose weeks are still pending: down payment and weekly payment from the website.
+    static let pendientes: [String: (Int, Int)] = [
+            "bic-kiwo-sh801": (800, 409),
+            "mot-bds-castoro-180": (1005, 574),
+            "mot-bds-thunder-190": (810, 463),
+            "mot-veloci-razzer-gtr": (1065, 609),
+            "pan-hisense-43a60sv": (215, 319),
+            "pan-hisense-50a65nv": (300, 445),
+            "pan-hisense-65a6nv": (450, 667),
+            "pan-tcl-50q5k": (350, 519),
+    ]
+
+    private func store() -> CatalogoComercialStore {
+        var t = 1000.0
+        return CatalogoComercialStore(fuente: FuenteLocalCatalogo(archivo: nil), autorizado: { true },
+                                      autor: { ("uid1", "Admin") }, reloj: { t += 1; return t })
+    }
+
+    func testPaqueteSinErrores() {
+        let paquete = RecursosCatalogoReal.paquete()
+        XCTAssertEqual(paquete.errores, [])
+        XCTAssertEqual(paquete.productos.count, 31)
+        XCTAssertEqual(Set(paquete.productos.map(\.id)).count, 31, "Ids únicos")
+        let porCategoria = Dictionary(grouping: paquete.productos, by: \.categoria).mapValues(\.count)
+        XCTAssertEqual(porCategoria, [.celulares: 23, .pantallas: 4, .motos: 3, .bicis: 1])
+        for p in paquete.productos {
+            XCTAssertTrue(ImportadorCatalogo.idValido(p.id), p.id)
+            XCTAssertEqual(ValidacionComercial.errores(p), [], p.id)
+            XCTAssertEqual(p.imagenURL, "", "Sin URL de producción: \(p.id)")
+            XCTAssertEqual(p.confirmado, false, "Disponibilidad provisional: \(p.id)")
+            XCTAssertTrue(p.visible)
+            XCTAssertEqual(p.disponibilidad, .disponible)
+        }
+    }
+
+    func testPrecios() {
+        let paquete = RecursosCatalogoReal.paquete()
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: paquete.productos.map { ($0.id, $0.precioContado) }), Self.precios)
+    }
+
+    func testFormulaDeTodosLosCelulares() {
+        let celulares = RecursosCatalogoReal.paquete().productos.filter { $0.categoria == .celulares }
+        XCTAssertEqual(celulares.count, 23)
+        for p in celulares {
+            let f = CalculoComercial.financiamiento(p)
+            let esperado = Self.celulares[p.id]
+            XCTAssertNotNil(esperado, p.id)
+            XCTAssertEqual(f?.semanas, 52, p.id)
+            XCTAssertEqual(f?.enganche, esperado?.0, p.id)
+            XCTAssertEqual(f?.pagoSemanal, esperado?.1, p.id)
+            XCTAssertTrue(f?.calculado == true, p.id)
+            XCTAssertNil(p.semanasManual)
+        }
+    }
+
+    func testOfertas() {
+        let conOferta = RecursosCatalogoReal.paquete().productos.filter { $0.oferta.activa }
+        XCTAssertEqual(conOferta.count, 18)
+        for p in conOferta {
+            let esperado = Self.ofertas[p.id]
+            XCTAssertEqual(p.oferta.precioAnterior, esperado?.0, p.id)
+            XCTAssertEqual(CalculoComercial.descuento(precioAnterior: p.oferta.precioAnterior, precioActual: p.precioContado), esperado?.1, p.id)
+        }
+        // The bike shows 12.5 % on the website; the schema rounds to whole numbers.
+        XCTAssertEqual(Self.ofertas["bic-kiwo-sh801"]?.1, 13)
+    }
+
+    func testCotizacionesPendientesSeConservan() throws {
+        let productos = Dictionary(uniqueKeysWithValues: RecursosCatalogoReal.paquete().productos.map { ($0.id, $0) })
+        let pendientes = productos.values.filter(\.plazoPendiente)
+        XCTAssertEqual(Set(pendientes.map(\.id)), Set(Self.pendientes.keys))
+        for (id, importes) in Self.pendientes {
+            let (enganche, pago) = importes
+            let p = try XCTUnwrap(productos[id])
+            XCTAssertNil(p.semanasManual, "No se inventa el plazo: \(id)")
+            XCTAssertEqual(p.engancheManual, enganche, id)
+            XCTAssertEqual(p.pagoSemanalManual, pago, id)
+            XCTAssertNil(CalculoComercial.financiamiento(p), "Sin plazo no hay financiamiento publicable: \(id)")
+            XCTAssertNotEqual(p.engancheManual, CalculoComercial.enganche(precioContado: p.precioContado), "No se usa la fórmula de celulares: \(id)")
+            let pub = try XCTUnwrap(PublicacionComercial.publico(p, ajustes: AjustesCatalogo()))
+            XCTAssertNil(pub.financiamiento)
+        }
+    }
+
+    func testPlazoPendienteSeCompleta() throws {
+        var p = try XCTUnwrap(RecursosCatalogoReal.paquete().productos.first { $0.id == "mot-bds-thunder-190" })
+        p.semanasManual = 52
+        XCTAssertFalse(p.plazoPendiente)
+        XCTAssertEqual(CalculoComercial.financiamiento(p), Financiamiento(semanas: 52, enganche: 810, pagoSemanal: 463, calculado: false))
+        p.engancheManual = nil
+        XCTAssertFalse(ValidacionComercial.errores(p).isEmpty, "No se pierde un importe sin avisar")
+    }
+
+    func testImagenes() throws {
+        let mapa = try XCTUnwrap(RecursosCatalogoReal.mapa)
+        XCTAssertEqual(Set(mapa.productos.keys), Set(Self.precios.keys))
+        var todas: Set<String> = []
+        for (id, img) in mapa.productos {
+            XCTAssertTrue(img.galeria.contains(img.portada), id)
+            XCTAssertFalse(img.idWebActual.isEmpty, id)
+            XCTAssertEqual(img.anclaFicha, "ficha-" + img.idWebActual, id)
+            for ruta in img.galeria {
+                XCTAssertTrue(ruta.hasPrefix("assets/"), ruta)
+                XCTAssertNotNil(RecursosCatalogoReal.url(ruta), "Falta \(ruta) de \(id)")
+                todas.insert(ruta)
+            }
+            XCTAssertEqual(img.galeria.count, id.hasPrefix("cel-") ? 3 : 1, id)
+        }
+        XCTAssertEqual(todas.count, 77)
+        let carpeta = try XCTUnwrap(RecursosCatalogoReal.carpeta).appendingPathComponent("assets")
+        let archivos = try FileManager.default.contentsOfDirectory(atPath: carpeta.path)
+        XCTAssertEqual(Set(archivos.map { "assets/" + $0 }), todas, "Cada archivo pertenece a un producto")
+        for ruta in todas { XCTAssertNotNil(RecursosCatalogoReal.miniatura(ruta, lado: 64), "No se puede abrir \(ruta)") }
+        XCTAssertNil(RecursosCatalogoReal.url("../catalogo_real.json"))
+    }
+
+    func testImportacionYReimportacionSinDuplicados() async throws {
+        let s = store()
+        await s.cargar()
+        let plan = s.planImportacion(RecursosCatalogoReal.paquete())
+        XCTAssertEqual(plan.nuevos.count, 31)
+        XCTAssertTrue(s.estado.borradores.isEmpty, "La vista previa no escribe")
+        let importados = try await s.importar(plan, reemplazarConflictos: false)
+        XCTAssertEqual(importados, 31)
+        XCTAssertEqual(s.estado.borradores.count, 31)
+        XCTAssertEqual(s.estado.historial.filter { $0.accion == .importacion }.count, 31)
+        XCTAssertTrue(s.estado.publicados.isEmpty, "Importar no publica")
+        XCTAssertNil(s.estado.meta)
+
+        let otra = s.planImportacion(RecursosCatalogoReal.paquete())
+        XCTAssertEqual(otra.nuevos.count, 0)
+        XCTAssertEqual(otra.sinCambios.count, 31)
+        let reimportados = try await s.importar(otra, reemplazarConflictos: false)
+        XCTAssertEqual(reimportados, 0)
+        XCTAssertEqual(s.estado.borradores.count, 31)
+
+        // An edit made in the app is never overwritten silently.
+        var editado = try XCTUnwrap(s.producto("cel-samsung-galaxy-a17-128-gb"))
+        editado.precioContado = 4799
+        try await s.guardar(editado)
+        try await s.confirmar(["cel-oppo-a6c-128-gb"])
+        let tercera = s.planImportacion(RecursosCatalogoReal.paquete())
+        XCTAssertEqual(tercera.conflictos.map(\.id), ["cel-samsung-galaxy-a17-128-gb"])
+        XCTAssertEqual(tercera.sinCambios.count, 30, "Confirmar no cuenta como conflicto")
+        try await s.importar(tercera, reemplazarConflictos: false)
+        XCTAssertEqual(s.producto("cel-samsung-galaxy-a17-128-gb")?.precioContado, 4799)
+        try await s.importar(tercera, reemplazarConflictos: true)
+        XCTAssertEqual(s.producto("cel-samsung-galaxy-a17-128-gb")?.precioContado, 4999)
+        XCTAssertEqual(s.estado.borradores.count, 31)
+    }
+
+    func testPublicacionSimuladaLocal() async throws {
+        let s = store()
+        await s.cargar()
+        try await s.importar(s.planImportacion(RecursosCatalogoReal.paquete()), reemplazarConflictos: false)
+        do {
+            try await s.publicar()
+            XCTFail("No se publica sin confirmar existencias y visibilidad")
+        } catch {}
+        XCTAssertTrue(s.estado.publicados.isEmpty)
+
+        try await s.confirmar(s.porConfirmar.map(\.id))
+        XCTAssertTrue(s.porConfirmar.isEmpty)
+        XCTAssertEqual(s.diferencia.altas.count, 31)
+        try await s.publicar()
+        XCTAssertEqual(s.estado.meta?.version, 1)
+        XCTAssertEqual(s.estado.meta?.totalProductos, 31)
+        XCTAssertEqual(s.estado.publicados["cel-apple-iphone-15-128-gb"]?.financiamiento,
+                       Financiamiento(semanas: 52, enganche: 904, pagoSemanal: 530, calculado: true))
+        XCTAssertEqual(s.estado.publicados["bic-kiwo-sh801"]?.oferta, OfertaPublica(precioAnterior: 7999, descuentoPorcentaje: 13))
+        XCTAssertNil(s.estado.publicados["pan-tcl-50q5k"]?.financiamiento, "Plazo pendiente: sin financiamiento publicado")
+        XCTAssertEqual(s.plazosPendientes.count, 8, "Los pendientes siguen guardados después de publicar")
+
+        let json = String(decoding: try JSONEncoder().encode(s.estado.publicados), as: UTF8.self)
+        for privado in ["notasInternas", "confirmado", "visible", "Importado", "assets/", "semanasManual", "engancheManual", "idWebActual"] {
+            XCTAssertFalse(json.contains(privado), "Dato privado en el nodo público: \(privado)")
+        }
+        // Cell phone price change keeps the automatic formula.
+        var p = try XCTUnwrap(s.producto("cel-oppo-a6c-128-gb"))
+        p.precioContado = 4599
+        try await s.guardar(p)
+        XCTAssertEqual(s.propuesto[p.id]?.financiamiento, Financiamiento(semanas: 52, enganche: 368, pagoSemanal: 216, calculado: true))
+    }
+
+    func testBusquedaYFiltros() async throws {
+        let s = store()
+        await s.cargar()
+        try await s.importar(s.planImportacion(RecursosCatalogoReal.paquete()), reemplazarConflictos: false)
+        XCTAssertEqual(s.filtrar(categoria: nil, marca: nil, busqueda: "iphone").count, 1)
+        XCTAssertEqual(s.filtrar(categoria: .celulares, marca: "HONOR", busqueda: "").count, 7)
+        XCTAssertEqual(s.filtrar(categoria: nil, marca: nil, busqueda: "electrica").count, 1, "Sin acentos")
+        XCTAssertEqual(s.filtrar(categoria: .pantallas, marca: nil, busqueda: "").count, 4)
+        XCTAssertEqual(s.marcas(de: .celulares), ["Apple", "HONOR", "Motorola", "OPPO", "Samsung", "TECNO", "Xiaomi"])
+    }
+
+    func testErroresDelImportador() {
+        let malo = Data(#"""
+        {"meta":{"esquema":1,"version":1,"publicado":0,"totalProductos":3},"productos":{
+          "cel-x":{"id":"cel-x","categoria":"celulares","marca":"A","modelo":"B","nombre":"A B","descripcion":"","precioContado":3399,
+                   "financiamiento":{"semanas":52,"enganche":270,"pagoSemanal":159,"calculado":true},"disponibilidad":"disponible","imagenURL":"","orden":1},
+          "pan-y":{"id":"otro","categoria":"pantallas","marca":"A","modelo":"B","nombre":"A B","descripcion":"","precioContado":5000,"disponibilidad":"disponible","imagenURL":"","orden":1},
+          "mot-z":{"id":"mot-z","categoria":"motos","marca":"A","modelo":"B","nombre":"A B","descripcion":"","precioContado":5000,"disponibilidad":"disponible","imagenURL":"assets/x.jpg","orden":1}
+        }}
+        """#.utf8)
+        let paquete = ImportadorCatalogo.convertir(catalogo: malo, cotizaciones: nil, origen: "prueba")
+        XCTAssertEqual(paquete.productos.map(\.id), ["mot-z"])
+        XCTAssertEqual(paquete.productos.first?.imagenURL, "", "Una ruta relativa nunca se guarda como URL")
+        XCTAssertEqual(paquete.errores.count, 2)
+        XCTAssertTrue(paquete.errores.contains { $0.hasPrefix("cel-x") }, "Financiamiento distinto a la fórmula")
+        XCTAssertFalse(paquete.advertencias.isEmpty)
+        XCTAssertFalse(ImportadorCatalogo.convertir(catalogo: Data("{}".utf8), cotizaciones: nil, origen: "").errores.isEmpty)
     }
 }
