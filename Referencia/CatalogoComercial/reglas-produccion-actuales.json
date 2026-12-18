@@ -1,0 +1,164 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "ca_app_updates": {
+      "android": {
+        ".read": true,
+        ".write": false
+      }
+    },
+    "ca_accesos": {
+      ".read": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "((auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin') && newData.exists() && ($uid !== auth.uid || (newData.child('activo').val() === true && newData.child('rol').val() === 'admin' && newData.child('perfilId').val() === data.child('perfilId').val()))",
+        ".validate": "newData.hasChildren(['activo','rol','perfilId'])",
+        "activo": {
+          ".validate": "newData.isBoolean()"
+        },
+        "rol": {
+          ".validate": "newData.val() === 'admin' || newData.val() === 'asesor'"
+        },
+        "perfilId": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "ca_users": {
+      ".read": "auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')",
+      "$key": {
+        ".write": "((auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin') && (newData.exists() || (data.child('id').val() + '') !== root.child('ca_accesos').child(auth.uid).child('perfilId').val())",
+        ".validate": "newData.hasChildren(['id','nombre','username','rol']) && (newData.child('_rev').isNumber() && ((!data.child('_rev').exists() && newData.child('_rev').val() === 1) || newData.child('_rev').val() === data.child('_rev').val() + 1)) && (!data.exists() || (newData.child('id').val() === data.child('id').val() && newData.child('username').val() === data.child('username').val()))",
+        "nombre": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 150"
+        },
+        "username": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+        },
+        "rol": {
+          ".validate": "newData.val() === 'admin' || newData.val() === 'usuario'"
+        }
+      }
+    },
+    "ca_clientes": {
+      ".read": "auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')",
+      "$cliente": {
+        ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin'",
+        ".validate": "newData.hasChildren(['id']) && (newData.child('_rev').isNumber() && ((!data.child('_rev').exists() && newData.child('_rev').val() === 1) || newData.child('_rev').val() === data.child('_rev').val() + 1)) && (!data.exists() || newData.child('id').val() === data.child('id').val())",
+        "_rev": {
+          ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && data.parent().exists()",
+          ".validate": "newData.isNumber()"
+        },
+        "estatus": {
+          ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && data.parent().exists() && newData.exists()",
+          ".validate": "newData.val() === 'al-corriente' || newData.val() === 'atraso' || newData.val() === 'fraude'"
+        },
+        "categoria": {
+          ".write": "((auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && data.parent().exists()) && newData.exists() && ((newData.val() === 'fraude' && (data.val() === 'activos' || data.val() === 'prospectos') && newData.parent().child('estatus').val() === 'fraude') || (data.val() === 'fraude' && newData.parent().child('estatus').val() === 'al-corriente' && ((newData.parent().child('refDeId').exists() && newData.val() === 'prospectos') || (!newData.parent().child('refDeId').exists() && newData.val() === 'activos'))))",
+          ".validate": "newData.isString()"
+        },
+        "pagosConfirmados": {
+          ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && data.parent().exists()",
+          ".validate": "newData.hasChildren()",
+          "$index": {
+            ".validate": "$index.matches(/^[0-3]$/) && newData.isNumber() && (newData.val() === 1 || newData.val() === 2 || newData.val() === 3 || newData.val() === 4)"
+          }
+        },
+        "pagosMarcadosNoPagado": {
+          ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && data.parent().exists()",
+          ".validate": "newData.hasChildren()",
+          "$index": {
+            ".validate": "$index.matches(/^[0-3]$/) && newData.isNumber() && (newData.val() === 1 || newData.val() === 2 || newData.val() === 3 || newData.val() === 4)"
+          }
+        },
+        "ultimoMarcadoNoPagado": {
+          ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && data.parent().exists() && newData.exists()",
+          ".validate": "((auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin') || (newData.isNumber() && newData.val() <= now + 300000 && newData.val() >= now - 300000 && (!data.exists() || newData.val() >= data.val()))"
+        },
+        "ultimoEnvioMasivo": {
+          ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && data.parent().exists() && newData.exists()",
+          ".validate": "((auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin') || (newData.isNumber() && newData.val() <= now + 300000 && newData.val() >= now - 300000 && (!data.exists() || newData.val() >= data.val()))"
+        },
+        "ultimoEnvioRec": {
+          "$tipo": {
+            ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && data.parent().parent().exists() && newData.exists()",
+            ".validate": "((auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin') || (newData.isNumber() && newData.val() <= now + 300000 && newData.val() >= now - 300000 && (!data.exists() || newData.val() >= data.val()))"
+          }
+        },
+        "ultimoEnvioSinRenovar": {
+          "$tipo": {
+            ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && data.parent().parent().exists() && newData.exists()",
+            ".validate": "((auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin') || (newData.isNumber() && newData.val() <= now + 300000 && newData.val() >= now - 300000 && (!data.exists() || newData.val() >= data.val()))"
+          }
+        },
+        "$other": {
+          ".write": false
+        },
+        "macropesos": {
+          ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && data.parent().exists() && newData.exists()",
+          ".validate": "(newData.isNumber() && newData.val() >= 0) || newData.val() === ''"
+        },
+        "macropesosFechaActualizacion": {
+          ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && data.parent().exists() && newData.exists()",
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$/)"
+        }
+      }
+    },
+    "ca_asesores": {
+      ".read": "auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')",
+      ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin'"
+    },
+    "ca_catalogo_celulares": {
+      ".read": "auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')",
+      ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin'"
+    },
+    "ca_catalogo_productos": {
+      ".read": "auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')",
+      ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin'"
+    },
+    "ca_notificaciones": {
+      ".read": "auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')",
+      ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin'"
+    },
+    "ca_pins": {
+      "$perfilId": {
+        ".read": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('perfilId').val() === $perfilId",
+        ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('perfilId').val() === $perfilId",
+        ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{64}$/)"
+      }
+    },
+    "ca_mensajes_pred": {
+      "$perfilId": {
+        ".read": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('perfilId').val() === $perfilId",
+        ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('perfilId').val() === $perfilId"
+      }
+    },
+    "ca_recordatorios_plantillas": {
+      "$perfilId": {
+        ".read": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('perfilId').val() === $perfilId",
+        ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('perfilId').val() === $perfilId"
+      }
+    },
+    "ca_auditoria": {
+      ".read": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin'",
+      ".indexOn": [
+        "ts"
+      ],
+      "$evento": {
+        ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && !data.exists() && newData.exists()",
+        ".validate": "newData.hasChildren(['ts','tipo','usuario']) && newData.child('ts').isNumber() && newData.child('ts').val() === now && newData.child('tipo').isString() && newData.child('tipo').val().length <= 100 && newData.child('usuario').child('uid').val() === auth.uid && newData.child('usuario').child('id').val() === root.child('ca_accesos').child(auth.uid).child('perfilId').val()"
+      }
+    },
+    "ca_asesores_visibilidad": {
+      ".read": "auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')",
+      "$key": {
+        ".write": "(auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && (root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' || root.child('ca_accesos').child(auth.uid).child('rol').val() === 'asesor')) && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin'",
+        ".validate": "newData.isBoolean()"
+      }
+    }
+  }
+}

@@ -63,7 +63,9 @@ beforeEach(async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     await ctx.database().ref().set({
       ca_accesos: accesos,
-      ca_clientes: { c1: { nombre: 'Cliente privado', telefono: '5550000000' } },
+      ca_clientes: { c1: { id: 'c1', _rev: 1, nombre: 'Cliente privado', telefono: '5550000000' } },
+      ca_app_updates: { android: { version: '1.0' } },
+      ca_users: { u1: { id: 'admin', nombre: 'Admin', username: 'admin', rol: 'admin', _rev: 1 } },
       [PUB]: { meta: { esquema: 1, version: 1, publicado: 1, totalProductos: 1 }, productos: unProducto() },
       [ADM]: {
         borradores: { 'cel-samsung-galaxy-a07-128-gb': borrador() },
@@ -72,6 +74,35 @@ beforeEach(async () => {
         ajustes: { ocultarAgotados: true },
       },
     });
+  });
+});
+
+describe('reglas existentes de producción sin cambios', () => {
+  test('la raíz sigue cerrada y solo ca_app_updates/android es público', async () => {
+    await assertFails(db(null).ref().get());
+    await assertFails(db('admin').ref().get());
+    await assertSucceeds(db(null).ref('ca_app_updates/android').get());
+    await assertFails(db(null).ref('ca_users').get());
+  });
+
+  test('clientes: asesor y admin activos leen; visitante e inactivo no', async () => {
+    await assertSucceeds(db('asesor').ref('ca_clientes').get());
+    await assertSucceeds(db('admin').ref('ca_clientes').get());
+    await assertFails(db('inactivo').ref('ca_clientes').get());
+    await assertFails(db(null).ref('ca_clientes').get());
+  });
+
+  test('catálogo interno: igual que antes y separado del comercial', async () => {
+    await assertSucceeds(db('asesor').ref('ca_catalogo_productos').get());
+    await assertFails(db(null).ref('ca_catalogo_productos').get());
+    await assertFails(db('asesor').ref('ca_catalogo_productos/x').set({ a: 1 }));
+    await assertSucceeds(db('admin').ref('ca_catalogo_productos/x').set({ a: 1 }));
+  });
+
+  test('cada usuario lee su propio acceso y solo el admin lee todos', async () => {
+    await assertSucceeds(db('asesor').ref('ca_accesos/asesor').get());
+    await assertFails(db('asesor').ref('ca_accesos').get());
+    await assertSucceeds(db('admin').ref('ca_accesos').get());
   });
 });
 

@@ -136,17 +136,27 @@ Las observaciones de revisión que ya se corrigieron:
 - **Metadatos.** `esquema === 1`, `version` = anterior + 1, y `publicado` es un entero no mayor que `now + 5 min`.
   - Límite: las reglas de Realtime Database no pueden contar hijos, así que `totalProductos` no se puede comprobar contra el número real de productos. Lo calcula la app.
 
-Antes de conectar todavía hay que:
+### Revisión de las reglas actuales de producción (18 dic 2026)
 
-- **Revisar el archivo real de reglas de producción.** No lo he visto. Hay que confirmar que la raíz no tenga `.read` ni `.write`, y que ninguna regla superior dé permisos amplios que se hereden. En Realtime Database un permiso concedido arriba no se puede quitar abajo.
-- Agregar el fragmento a esas reglas sin tocar las demás ramas. Esto requiere autorización.
+Se revisó la copia en `reglas-produccion-actuales.json`:
+- La raíz está cerrada: `.read: false` y `.write: false`.
+- Lo único público es `ca_app_updates/android`, de solo lectura.
+- Ninguna regla superior da permisos que se hereden a los nodos nuevos, y los nombres `catalogo_comercial_publico` y `catalogo_comercial_admin` no existen todavía.
+- La condición de administrador del fragmento es la misma que usan las reglas actuales: `activo === true` y `rol === 'admin'` en `ca_accesos`.
+
+El archivo listo para revisar es `reglas-combinadas-propuestas.json`: las reglas actuales sin cambios más los dos nodos del catálogo. Lo genera `pruebas-reglas/preparar.mjs`, que se niega a sobrescribir un nodo que ya exista, y es exactamente el que se probó en el emulador. **Todavía no se ha publicado en producción.**
+
+Observaciones sobre las reglas actuales, que no se tocaron ni afectan al catálogo comercial:
+- `ca_clientes/$cliente/$other: { ".write": false }` no frena al administrador, porque `$cliente` ya le da escritura y los permisos se heredan. Hoy solo limita a los asesores, que de todos modos no tienen ese permiso.
+- En `ultimoMarcadoNoPagado`, `ultimoEnvioMasivo`, `ultimoEnvioRec` y `ultimoEnvioSinRenovar`, el administrador se salta la validación de fecha y podría escribir cualquier tipo de valor.
+- `ca_notificaciones`, `ca_asesores`, `ca_catalogo_productos` y `ca_catalogo_celulares` permiten al administrador reemplazar o borrar el nodo completo, sin validación.
 
 La app revisa `Store.esAdmin` en la interfaz y otra vez en cada escritura (`CatalogoComercialStore`). Aun así, la protección real la dan estas reglas en el servidor.
 
 ## 7. Pruebas de reglas con el emulador
 
 Están en `pruebas-reglas/`:
-- `preparar.mjs` arma `reglas-emulador.json` con la propuesta y unas reglas mínimas que sustituyen a `ca_accesos` y `ca_clientes`.
+- `preparar.mjs` arma `reglas-emulador.json` a partir de las **reglas reales de producción** más el fragmento propuesto.
 - `pruebas.test.mjs` contiene las pruebas.
 
 Para correrlas se necesita Node 18 o superior y Java 11 o superior:
@@ -157,7 +167,8 @@ npm install
 npm test
 ```
 
-Qué cubren:
+Qué cubren (27 pruebas):
+- **Reglas existentes sin cambios:** la raíz sigue cerrada; clientes, accesos y catálogo interno se comportan igual que antes.
 - **Visitante:** lee solo el nodo público; no lee la raíz, `ca_clientes` ni `ca_accesos`.
 - **Asesor y administrador inactivo:** no leen borradores, historial ni ajustes, y no escriben.
 - **Administrador activo:**
@@ -186,7 +197,7 @@ Qué cubren:
 
 1. Confirmar las semanas de las 8 cotizaciones pendientes.
 2. Confirmar existencias y visibilidad de los productos.
-3. Revisar juntos las reglas actuales de producción. Después, agregar el fragmento propuesto, que ya se probó en el emulador.
+3. Autorizar la publicación de `reglas-combinadas-propuestas.json` en la consola de Firebase. Ya se revisaron las reglas actuales y se probó el archivo en el emulador.
 4. Definir el alojamiento HTTPS de las imágenes, si la web lo va a leer desde aquí.
 5. En `CatalogoComercialView`, cambiar `FuenteLocalCatalogo.compartida` por `FuenteFirebaseCatalogo(raiz: store.raiz)`.
 6. Hacer una primera publicación y verificar que el catálogo web la lee como describe este documento.
