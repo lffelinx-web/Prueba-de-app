@@ -1,0 +1,93 @@
+CATÁLOGO COMERCIAL — CONEXIÓN DEL CATÁLOGO WEB (solo lectura)
+================================================================
+
+Base de datos (Firebase Realtime Database)
+  https://basededatos-29c60-default-rtdb.firebaseio.com
+
+Ruta que debe consultar el catálogo web
+  /catalogo_comercial_publico
+
+Petición exacta (REST, sin autenticación)
+  GET https://basededatos-29c60-default-rtdb.firebaseio.com/catalogo_comercial_publico.json
+
+Respuesta: un objeto con dos claves
+  meta       { esquema, version, publicado, totalProductos, publicacionId }
+  productos  { "<id>": { ...producto público... }, ... }
+El formato está descrito en ESQUEMA.md §3 y hay un ejemplo completo en
+ejemplo-publico.json (los 31 productos reales como una publicación válida).
+
+
+ESTADO ACTUAL — IMPORTANTE
+--------------------------
+Las reglas de producción todavía NO incluyen el catálogo comercial y la raíz
+está cerrada. Hasta que se publique reglas-combinadas-propuestas.json y se haga
+la primera publicación desde la app, esa petición responderá:
+  HTTP 401  {"error": "Permission denied"}
+La web debe seguir mostrando su catálogo actual en ese caso (ver punto 3).
+
+
+CONSIDERACIONES TÉCNICAS PARA LA WEB
+------------------------------------
+1. Solo lectura y sin credenciales
+   - No se necesita apiKey, inicio de sesión, token, cuenta de servicio ni
+     parámetro ?auth=. No incluir ninguno en la web.
+   - Leer únicamente /catalogo_comercial_publico (o sus hijos /productos y
+     /meta). Cualquier otra ruta (raíz, clientes, usuarios,
+     catalogo_comercial_admin, etc.) responde "Permission denied" a propósito.
+   - El nodo público solo puede contener los campos listados en ESQUEMA.md §3:
+     las reglas rechazan notas internas, visibilidad, confirmación, autores,
+     historial y cualquier campo desconocido. No hay datos de clientes.
+   - La web no puede escribir: cualquier intento de escritura es rechazado.
+
+2. Cómo leerlo
+   - Recomendado: fetch REST al cargar la página.
+       const URL_CATALOGO = 'https://basededatos-29c60-default-rtdb.firebaseio.com/catalogo_comercial_publico.json';
+       const r = await fetch(URL_CATALOGO, { cache: 'no-cache' });
+       if (!r.ok) { /* conservar el catálogo actual */ }
+       const datos = await r.json();
+   - La API REST de Realtime Database permite peticiones desde el navegador
+     (CORS). No hace falta el SDK de Firebase.
+   - Evitar escuchas en tiempo real (SDK onValue o streaming) en cada visita:
+     cada visitante abriría una conexión simultánea y el plan de Firebase
+     limita su número. Una lectura al cargar es suficiente; el catálogo pesa
+     unos 16 KB.
+   - Opcional: guardar la última respuesta en localStorage y comparar
+     meta.version para saber si hubo una publicación nueva.
+
+3. Robustez
+   - Si la respuesta no es 200, es null, o meta.esquema !== 1, no reemplazar
+     el catálogo actual de la web (dejar las tarjetas existentes).
+   - Ignorar campos desconocidos (versiones futuras pueden agregar campos).
+   - Los campos opcionales se OMITEN, nunca llegan como null:
+       oferta          solo cuando hay oferta activa con descuento real.
+       financiamiento  ausente en los 8 productos con plazo pendiente
+                       (pantallas, motos y bici): para ellos la web debe
+                       seguir mostrando sus importes actuales hasta que se
+                       publiquen las semanas.
+   - Un producto que no aparece en /productos fue retirado: ocultar su
+     tarjeta. No existe "agotado" mientras la opción "ocultar agotados" esté
+     activa en la app; si se desactiva, llegará disponibilidad "agotado".
+
+4. Presentación
+   - No recalcular precios ni descuentos: mostrar precioContado, oferta y
+     financiamiento tal como llegan (enteros en pesos MXN; formatear con
+     Intl.NumberFormat('es-MX')). Las reglas ya garantizan la fórmula de
+     celulares y el redondeo del descuento.
+   - Orden: categoría (celulares, pantallas, motos, bicis, otros) y luego
+     el campo "orden".
+   - disponibilidad: "disponible" | "pocasPiezas" | "agotado".
+   - Insertar los textos con textContent (no innerHTML): marca, modelo,
+     nombre y descripción son texto plano.
+
+5. Imágenes, fichas y galerías
+   - imagenURL llega vacío por ahora (no hay alojamiento HTTPS aprobado).
+   - La web conserva sus fichas, galerías e imágenes actuales y las asocia
+     por id con mapa_imagenes_web.json (id nuevo → idWebActual, anclaFicha,
+     portada, galeria). Ese mapa es de la web y NO se publica en Firebase.
+   - Si en el futuro imagenURL trae un valor, siempre será https://.
+
+6. Lo que NO debe hacer la web
+   - Leer la raíz de la base o cualquier nodo ca_*.
+   - Incluir la configuración de Firebase con apiKey si no la necesita.
+   - Publicar o subir mapa_imagenes_web.json, cotizaciones pendientes o el
+     archivo de reglas como contenido público del sitio.

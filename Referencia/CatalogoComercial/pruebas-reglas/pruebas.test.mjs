@@ -7,6 +7,7 @@ import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebas
 
 const PUB = 'catalogo_comercial_publico';
 const ADM = 'catalogo_comercial_admin';
+const ejemploPublico = JSON.parse(readFileSync(new URL('../ejemplo-publico.json', import.meta.url)));
 const catalogoReal = JSON.parse(readFileSync(new URL('../../../Recursos/CatalogoComercialReal/catalogo_real.json', import.meta.url)));
 
 let env;
@@ -376,6 +377,28 @@ describe('el catálogo público solo cambia con una publicación registrada', ()
     for (const quien of ['asesor', 'inactivo']) {
       await assertFails(db(quien).ref().update(publicacion(quien, {}, 2)));
       await assertFails(db(quien).ref(`${PUB}/productos`).remove());
+    }
+  });
+});
+
+describe('ejemplo para el catálogo web', () => {
+  test('ejemplo-publico.json es una publicación válida y un visitante la lee tal cual', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.database().ref().update({ [PUB]: null, [`${ADM}/publicaciones`]: null });
+    });
+    const id = ejemploPublico.meta.publicacionId;
+    await assertSucceeds(db('admin').ref().update({
+      [`${PUB}/productos`]: ejemploPublico.productos,
+      [`${PUB}/meta`]: { ...ejemploPublico.meta, publicado: ahora() },
+      [`${ADM}/publicaciones/${id}`]: { ts: ahora(), version: 1, total: 31, autorUid: 'admin' },
+      [`${ADM}/historial/${id}`]: entrada('admin', id, 'publicacion'),
+    }));
+    const leido = (await db(null).ref(PUB).get()).val();
+    assert.deepEqual(leido.productos, ejemploPublico.productos);
+    assert.equal(leido.meta.totalProductos, Object.keys(leido.productos).length);
+    const texto = JSON.stringify(leido);
+    for (const privado of ['notasInternas', 'confirmado', 'visible', 'autorUid', 'assets/', 'Importado']) {
+      assert.ok(!texto.includes(privado), privado);
     }
   });
 });

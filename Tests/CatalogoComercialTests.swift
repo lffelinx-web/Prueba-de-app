@@ -571,6 +571,9 @@ final class CatalogoRealTests: XCTestCase {
         XCTAssertEqual(s.estado.meta?.totalProductos, 31)
         XCTAssertEqual(s.estado.meta?.publicacionId, s.estado.historial.last?.id, "meta apunta a su registro de publicación")
         XCTAssertEqual(s.estado.historial.last?.accion, .publicacion)
+        // What the app publishes is exactly the web catalogue (ejemplo-publico.json comes from the same file).
+        let archivo = try JSONDecoder().decode(ArchivoCatalogoPublico.self, from: XCTUnwrap(RecursosCatalogoReal.datos("catalogo_real.json")))
+        XCTAssertEqual(s.estado.publicados, archivo.productos)
         XCTAssertEqual(s.estado.publicados["cel-apple-iphone-15-128-gb"]?.financiamiento,
                        Financiamiento(semanas: 52, enganche: 904, pagoSemanal: 530, calculado: true))
         XCTAssertEqual(s.estado.publicados["bic-kiwo-sh801"]?.oferta, OfertaPublica(precioAnterior: 7999, descuentoPorcentaje: 13))

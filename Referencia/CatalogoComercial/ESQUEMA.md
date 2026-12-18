@@ -84,19 +84,36 @@ Cada publicación reemplaza **todo** `productos` en una sola escritura atómica,
 
 Los dos se redondean al peso más cercano. La app hace el cálculo con enteros para evitar errores de punto flotante. En las demás categorías, los tres datos se capturan a mano o se dejan vacíos.
 
-Ejemplo completo: [`ejemplo-publico.json`](ejemplo-publico.json).
+Ejemplo completo: [`ejemplo-publico.json`](ejemplo-publico.json), con los 31 productos reales como una publicación válida (versión 1). Se genera con `pruebas-reglas/generar-ejemplo.mjs`, y el emulador comprueba que las reglas lo aceptan y que un visitante lo lee tal cual.
 
 ## 4. Cómo lo lee el catálogo web
 
-Solo lectura, sin iniciar sesión:
+Solo lectura, sin iniciar sesión y sin credenciales. Los detalles están en [`CONEXION-CATALOGO-WEB.txt`](CONEXION-CATALOGO-WEB.txt).
 
-- **SDK web:** `onValue(ref(db, 'catalogo_comercial_publico'), …)`.
-- **REST:** `GET https://<base>.firebaseio.com/catalogo_comercial_publico.json`.
+```
+GET https://basededatos-29c60-default-rtdb.firebaseio.com/catalogo_comercial_publico.json
+```
 
-Recomendaciones:
-- Revisar `meta.esquema === 1` antes de dibujar.
+- Responde `{ meta, productos }`, unos 16 KB con los 31 productos.
+- Hasta que se publiquen las reglas y se haga la primera publicación, responde `401 Permission denied`. En ese caso la web debe conservar su catálogo actual.
+- Conviene leerlo con `fetch` al cargar la página. Una escucha en tiempo real por cada visitante abriría muchas conexiones simultáneas.
+- Revisar que `meta.esquema === 1` antes de dibujar, e ignorar los campos desconocidos.
 - Ordenar por `categoria` y luego por `orden`.
 - No calcular precios en la web. Mostrar `financiamiento` y `oferta` tal como vienen.
+- Si falta `financiamiento` (los 8 plazos pendientes), mantener los importes que la web muestra hoy.
+- Un producto ausente fue retirado.
+- Las imágenes, fichas y galerías actuales se asocian por `id` con `mapa_imagenes_web.json`. Ese mapa no se publica en Firebase.
+- Mostrar los textos con `textContent`, no con `innerHTML`.
+
+### `meta`
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `esquema` | entero | Siempre `1` para este formato |
+| `version` | entero | Sube exactamente 1 en cada publicación |
+| `publicado` | entero | ms desde 1970 |
+| `totalProductos` | entero | Número de productos publicados |
+| `publicacionId` | string | Id del registro en `catalogo_comercial_admin/publicaciones/` y `historial/` creado en la misma escritura. Las reglas rechazan cualquier cambio en `productos` o `meta` que no cree ese registro. La web puede ignorarlo |
 
 ## 5. Borrador privado (`catalogo_comercial_admin/borradores/<id>`)
 
@@ -173,7 +190,7 @@ npm install
 npm test
 ```
 
-Qué cubren (31 pruebas):
+Qué cubren (32 pruebas):
 - **Reglas existentes sin cambios:** la raíz sigue cerrada; clientes, accesos y catálogo interno se comportan igual que antes.
 - **Visitante:** lee solo el nodo público; no lee la raíz, `ca_clientes` ni `ca_accesos`.
 - **Asesor y administrador inactivo:** no leen borradores, historial ni ajustes, y no escriben.
