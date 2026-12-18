@@ -826,6 +826,8 @@ private struct HistorialCatalogoView: View {
         case .baja: return Tema.peligro
         case .publicacion: return Tema.morado
         case .ajustes: return Tema.apagado
+        case .importacion: return Tema.info
+        case .confirmacion: return Tema.exito
         }
     }
 }
