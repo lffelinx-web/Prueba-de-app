@@ -163,8 +163,7 @@
     "catalogo_comercial_publico": {
       ".read": true,
       "productos": {
-        ".write": "auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin'",
-        ".validate": "newData.parent().child('meta/version').val() === (data.parent().child('meta/version').exists() ? data.parent().child('meta/version').val() + 1 : 1)",
+        ".write": "auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' && newData.parent().child('meta').exists() && newData.parent().child('meta/version').val() === (data.parent().child('meta/version').exists() ? data.parent().child('meta/version').val() + 1 : 1) && newData.parent().child('meta/publicacionId').isString() && newData.parent().parent().child('catalogo_comercial_admin/publicaciones').child(newData.parent().child('meta/publicacionId').val()).exists() && !root.child('catalogo_comercial_admin/publicaciones').child(newData.parent().child('meta/publicacionId').val()).exists()",
         "$id": {
           ".validate": "$id.matches(/^[a-z0-9-]{1,80}$/) && newData.hasChildren(['id', 'categoria', 'marca', 'modelo', 'nombre', 'descripcion', 'precioContado', 'disponibilidad', 'imagenURL', 'orden']) && newData.child('id').val() === $id && $id.beginsWith(newData.child('categoria').val() === 'celulares' ? 'cel-' : newData.child('categoria').val() === 'pantallas' ? 'pan-' : newData.child('categoria').val() === 'motos' ? 'mot-' : newData.child('categoria').val() === 'bicis' ? 'bic-' : 'otr-') && (newData.child('categoria').val() !== 'celulares' || newData.child('financiamiento').exists()) && ((newData.child('marca').val() === '' && newData.child('nombre').val() === newData.child('modelo').val()) || newData.child('nombre').val() === newData.child('marca').val() + ' ' + newData.child('modelo').val())",
           "id": {
@@ -233,8 +232,8 @@
         }
       },
       "meta": {
-        ".write": "auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin'",
-        ".validate": "newData.hasChildren(['esquema', 'version', 'publicado', 'totalProductos'])",
+        ".write": "auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' && newData.parent().child('meta').exists() && newData.parent().child('meta/version').val() === (data.parent().child('meta/version').exists() ? data.parent().child('meta/version').val() + 1 : 1) && newData.parent().child('meta/publicacionId').isString() && newData.parent().parent().child('catalogo_comercial_admin/publicaciones').child(newData.parent().child('meta/publicacionId').val()).exists() && !root.child('catalogo_comercial_admin/publicaciones').child(newData.parent().child('meta/publicacionId').val()).exists() && newData.exists()",
+        ".validate": "newData.hasChildren(['esquema', 'version', 'publicado', 'totalProductos', 'publicacionId'])",
         "esquema": {
           ".validate": "newData.val() === 1"
         },
@@ -249,6 +248,9 @@
         },
         "$otro": {
           ".validate": false
+        },
+        "publicacionId": {
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,40}$/)"
         }
       },
       "$otro": {
@@ -348,7 +350,7 @@
       "publicaciones": {
         "$p": {
           ".write": "auth != null && root.child('ca_accesos').child(auth.uid).child('activo').val() === true && root.child('ca_accesos').child(auth.uid).child('rol').val() === 'admin' && !data.exists() && newData.exists()",
-          ".validate": "newData.hasChildren(['ts', 'version', 'total', 'autorUid']) && newData.child('autorUid').val() === auth.uid && newData.child('version').val() === newData.parent().parent().parent().child('catalogo_comercial_publico/meta/version').val() && newData.child('version').val() === (root.child('catalogo_comercial_publico/meta/version').exists() ? root.child('catalogo_comercial_publico/meta/version').val() + 1 : 1) && newData.child('total').val() === newData.parent().parent().parent().child('catalogo_comercial_publico/meta/totalProductos').val() && newData.parent().parent().child('historial').child($p).exists()"
+          ".validate": "newData.hasChildren(['ts', 'version', 'total', 'autorUid']) && newData.child('autorUid').val() === auth.uid && newData.child('version').val() === newData.parent().parent().parent().child('catalogo_comercial_publico/meta/version').val() && newData.child('version').val() === (root.child('catalogo_comercial_publico/meta/version').exists() ? root.child('catalogo_comercial_publico/meta/version').val() + 1 : 1) && newData.child('total').val() === newData.parent().parent().parent().child('catalogo_comercial_publico/meta/totalProductos').val() && newData.parent().parent().child('historial').child($p).exists() && newData.parent().parent().parent().child('catalogo_comercial_publico/meta/publicacionId').val() === $p"
         }
       },
       "$otro": {

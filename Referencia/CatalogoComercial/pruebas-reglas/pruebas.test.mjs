@@ -36,12 +36,11 @@ const entrada = (uid, id, accion = 'edicion', extra = {}) => ({
 });
 
 /** The multi-path write of `FuenteFirebaseCatalogo.publicar`. */
-function publicacion(uid, productos, version, extraMeta = {}) {
-  const id = pushId();
+function publicacion(uid, productos, version, extraMeta = {}, id = pushId()) {
   const total = Object.keys(productos).length;
   return {
     [`${PUB}/productos`]: total ? productos : null,
-    [`${PUB}/meta`]: { esquema: 1, version, publicado: ahora(), totalProductos: total, ...extraMeta },
+    [`${PUB}/meta`]: { esquema: 1, version, publicado: ahora(), totalProductos: total, publicacionId: id, ...extraMeta },
     [`${ADM}/publicaciones/${id}`]: { ts: ahora(), version, total, autorUid: uid },
     [`${ADM}/historial/${id}`]: entrada(uid, id, 'publicacion', { productoId: null, producto: null }),
   };
@@ -66,7 +65,7 @@ beforeEach(async () => {
       ca_clientes: { c1: { id: 'c1', _rev: 1, nombre: 'Cliente privado', telefono: '5550000000' } },
       ca_app_updates: { android: { version: '1.0' } },
       ca_users: { u1: { id: 'admin', nombre: 'Admin', username: 'admin', rol: 'admin', _rev: 1 } },
-      [PUB]: { meta: { esquema: 1, version: 1, publicado: 1, totalProductos: 1 }, productos: unProducto() },
+      [PUB]: { meta: { esquema: 1, version: 1, publicado: 1, totalProductos: 1, publicacionId: '-Nprevio' }, productos: unProducto() },
       [ADM]: {
         borradores: { 'cel-samsung-galaxy-a07-128-gb': borrador() },
         historial: { '-Nprevio': entrada('admin', '-Nprevio') },
@@ -297,5 +296,86 @@ describe('nodo público: solo datos comerciales válidos', () => {
     await assertFails(db('admin').ref(`${PUB}/extra`).set({ a: 1 }), 'ruta pública no permitida');
     await assertFails(db('admin').ref(`${ADM}/extra`).set({ a: 1 }), 'ruta admin no permitida');
     await assertFails(db('admin').ref(`${PUB}/productos/cel-samsung-galaxy-a07-128-gb/precioContado`).set(3299), 'cambio suelto sin nueva versión');
+  });
+});
+
+describe('el catálogo público solo cambia con una publicación registrada', () => {
+  test('nadie, ni un admin, elimina productos públicos o metadatos sueltos', async () => {
+    for (const quien of ['admin', 'admin2']) {
+      await assertFails(db(quien).ref(`${PUB}/productos`).remove(), 'todos los productos');
+      await assertFails(db(quien).ref(`${PUB}/productos/cel-samsung-galaxy-a07-128-gb`).remove(), 'un producto');
+      await assertFails(db(quien).ref(`${PUB}/productos/cel-samsung-galaxy-a07-128-gb/oferta`).remove(), 'un campo');
+      await assertFails(db(quien).ref(`${PUB}/meta`).remove(), 'meta');
+      await assertFails(db(quien).ref(`${PUB}/meta/version`).remove(), 'meta.version');
+      await assertFails(db(quien).ref(PUB).remove(), 'nodo público');
+      await assertFails(db(quien).ref().update({ [`${PUB}/productos`]: null, [`${PUB}/meta`]: null }), 'multipath');
+    }
+    const snap = (await db(null).ref(PUB).get()).val();
+    assert.equal(Object.keys(snap.productos).length, 1);
+    assert.equal(snap.meta.version, 1);
+  });
+
+  test('no se modifica el catálogo sin crear el registro de publicación', async () => {
+    const productos = unProducto();
+    productos['cel-samsung-galaxy-a07-128-gb'].precioContado = 3299;
+    productos['cel-samsung-galaxy-a07-128-gb'].financiamiento.enganche = 264;
+    productos['cel-samsung-galaxy-a07-128-gb'].financiamiento.pagoSemanal = 155;
+    productos['cel-samsung-galaxy-a07-128-gb'].oferta.descuentoPorcentaje = 6;
+    const completa = publicacion('admin', productos, 2);
+    const id = completa[`${PUB}/meta`].publicacionId;
+
+    const sinRegistro = { ...completa };
+    delete sinRegistro[`${ADM}/publicaciones/${id}`];
+    await assertFails(db('admin').ref().update(sinRegistro), 'sin registro de publicación');
+
+    const sinHistorial = { ...completa };
+    delete sinHistorial[`${ADM}/historial/${id}`];
+    await assertFails(db('admin').ref().update(sinHistorial), 'sin entrada de historial');
+
+    const soloProductos = { [`${PUB}/productos`]: productos };
+    await assertFails(db('admin').ref().update(soloProductos), 'solo productos');
+
+    const sinMeta = { ...completa };
+    delete sinMeta[`${PUB}/meta`];
+    await assertFails(db('admin').ref().update(sinMeta), 'sin meta');
+
+    const otroId = { ...completa, [`${PUB}/meta`]: { ...completa[`${PUB}/meta`], publicacionId: '-Notro' } };
+    await assertFails(db('admin').ref().update(otroId), 'meta apunta a otro registro');
+
+    await assertFails(db('admin').ref().update(publicacion('admin', productos, 2, {}, '-Nprevio')), 'reutiliza un registro existente');
+
+    const soloMeta = { [`${PUB}/meta`]: completa[`${PUB}/meta`], [`${ADM}/publicaciones/${id}`]: completa[`${ADM}/publicaciones/${id}`], [`${ADM}/historial/${id}`]: completa[`${ADM}/historial/${id}`] };
+    await assertSucceeds(db('admin').ref().update(soloMeta), 'control: cambiar meta con su registro sí se permite');
+
+    const snap = (await db(null).ref(`${PUB}/productos/cel-samsung-galaxy-a07-128-gb/precioContado`).get()).val();
+    assert.equal(snap, 3399, 'el precio público no cambió sin publicación');
+  });
+
+  test('la eliminación legítima mediante publicación atómica sí funciona', async () => {
+    await assertSucceeds(db('admin').ref().update(publicacion('admin', catalogoReal.productos, 2)));
+    const sinUno = structuredClone(catalogoReal.productos);
+    delete sinUno['mot-bds-thunder-190'];
+    delete sinUno['cel-oppo-a6c-128-gb'];
+    const pub = publicacion('admin', sinUno, 3);
+    await assertSucceeds(db('admin').ref().update(pub));
+    const productos = (await db(null).ref(`${PUB}/productos`).get()).val();
+    assert.equal(Object.keys(productos).length, 29);
+    assert.equal(productos['mot-bds-thunder-190'], undefined);
+    const meta = (await db(null).ref(`${PUB}/meta`).get()).val();
+    assert.equal(meta.version, 3);
+    assert.equal(meta.publicacionId, pub[`${PUB}/meta`].publicacionId);
+    assert.ok((await db('admin').ref(`${ADM}/publicaciones/${meta.publicacionId}`).get()).exists());
+    assert.ok((await db('admin').ref(`${ADM}/historial/${meta.publicacionId}`).get()).exists());
+
+    await assertSucceeds(db('admin').ref().update(publicacion('admin', {}, 4)), 'retirar todos los productos con publicación');
+    assert.equal((await db(null).ref(`${PUB}/productos`).get()).exists(), false);
+    assert.equal((await db(null).ref(`${PUB}/meta/version`).get()).val(), 4, 'meta permanece');
+  });
+
+  test('asesor e inactivo tampoco publican aunque registren la publicación', async () => {
+    for (const quien of ['asesor', 'inactivo']) {
+      await assertFails(db(quien).ref().update(publicacion(quien, {}, 2)));
+      await assertFails(db(quien).ref(`${PUB}/productos`).remove());
+    }
   });
 });

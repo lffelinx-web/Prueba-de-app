@@ -3,7 +3,8 @@
     "esquema": 1,
     "version": 3,
     "publicado": 1765584000000,
-    "totalProductos": 3
+    "totalProductos": 3,
+    "publicacionId": "-NxEjemplo0000000001"
   },
   "productos": {
     "cel-motorola-moto-g35": {

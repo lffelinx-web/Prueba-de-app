@@ -424,6 +424,24 @@ final class CatalogoRealTests: XCTestCase {
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: paquete.productos.map { ($0.id, $0.precioContado) }), Self.precios)
     }
 
+    /// The five price corrections confirmed by the owner, with their 52-week financing.
+    func testCincoCorreccionesDePrecio() throws {
+        let correcciones: [(String, Int, Int, Int)] = [
+            ("cel-samsung-galaxy-a07-128-gb", 3399, 272, 159),
+            ("cel-samsung-galaxy-a37-256-gb", 9499, 760, 445),
+            ("cel-honor-x6e-128-gb", 5599, 448, 262),
+            ("cel-motorola-moto-g17-power-256-gb", 6499, 520, 305),
+            ("cel-apple-iphone-15-128-gb", 11299, 904, 530),
+        ]
+        let productos = Dictionary(uniqueKeysWithValues: RecursosCatalogoReal.paquete().productos.map { ($0.id, $0) })
+        for (id, precio, enganche, pago) in correcciones {
+            let p = try XCTUnwrap(productos[id], id)
+            XCTAssertEqual(p.precioContado, precio, id)
+            XCTAssertEqual(CalculoComercial.financiamiento(p), Financiamiento(semanas: 52, enganche: enganche, pagoSemanal: pago, calculado: true), id)
+        }
+        XCTAssertEqual(productos["cel-apple-iphone-15-128-gb"]?.marca, "Apple")
+    }
+
     func testFormulaDeTodosLosCelulares() {
         let celulares = RecursosCatalogoReal.paquete().productos.filter { $0.categoria == .celulares }
         XCTAssertEqual(celulares.count, 23)
@@ -551,6 +569,8 @@ final class CatalogoRealTests: XCTestCase {
         try await s.publicar()
         XCTAssertEqual(s.estado.meta?.version, 1)
         XCTAssertEqual(s.estado.meta?.totalProductos, 31)
+        XCTAssertEqual(s.estado.meta?.publicacionId, s.estado.historial.last?.id, "meta apunta a su registro de publicación")
+        XCTAssertEqual(s.estado.historial.last?.accion, .publicacion)
         XCTAssertEqual(s.estado.publicados["cel-apple-iphone-15-128-gb"]?.financiamiento,
                        Financiamiento(semanas: 52, enganche: 904, pagoSemanal: 530, calculado: true))
         XCTAssertEqual(s.estado.publicados["bic-kiwo-sh801"]?.oferta, OfertaPublica(precioAnterior: 7999, descuentoPorcentaje: 13))

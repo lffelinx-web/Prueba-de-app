@@ -145,6 +145,7 @@ final class FuenteFirebaseCatalogo: FuenteCatalogoComercial {
     /// One atomic multi-path write: the whole public product list, its meta, the publication
     /// record and the history entry either all land or none does.
     func publicar(_ productos: [String: ProductoPublico], meta: MetaPublica, historial: EntradaHistorial) async throws {
+        guard meta.publicacionId == historial.id else { throw ErrorAdmin("Publicación sin registro.") }
         var lista: [String: Any] = [:]
         for (id, p) in productos { lista[id] = try CodificacionCatalogo.firebase(p) }
         try await actualizar([
@@ -396,15 +397,17 @@ final class CatalogoComercialStore: ObservableObject {
             throw ErrorAdmin("Confirma existencias y visibilidad de \(pendientes) producto\(pendientes == 1 ? "" : "s") antes de publicar.")
         }
         let productos = propuesto
-        let meta = MetaPublica(esquema: RutasCatalogoComercial.versionEsquema, version: (estado.meta?.version ?? 0) + 1,
-                               publicado: reloj(), totalProductos: productos.count)
+        let version = (estado.meta?.version ?? 0) + 1
         let resumen = [
-            CambioCampo(campo: "Versión", antes: estado.meta.map { String($0.version) } ?? "—", despues: String(meta.version)),
+            CambioCampo(campo: "Versión", antes: estado.meta.map { String($0.version) } ?? "—", despues: String(version)),
             CambioCampo(campo: "Altas", antes: "", despues: String(diferencia.altas.count)),
             CambioCampo(campo: "Cambios", antes: "", despues: String(diferencia.cambios.count)),
             CambioCampo(campo: "Bajas", antes: "", despues: String(diferencia.bajas.count)),
         ]
         let entradaHistorial = historial(.publicacion, producto: nil, cambios: resumen)
+        // The publication record and the history entry share this id (see the rules).
+        let meta = MetaPublica(esquema: RutasCatalogoComercial.versionEsquema, version: version,
+                               publicado: reloj(), totalProductos: productos.count, publicacionId: entradaHistorial.id)
         try await ejecutar { try await fuente.publicar(productos, meta: meta, historial: entradaHistorial) }
         estado.publicados = productos
         estado.meta = meta

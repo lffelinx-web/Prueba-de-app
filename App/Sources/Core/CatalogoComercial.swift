@@ -164,6 +164,9 @@ struct MetaPublica: Codable, Equatable {
     var version: Int
     var publicado: Double
     var totalProductos: Int
+    /// Id of the `publicaciones` record written in the same update. The rules only accept a
+    /// change to the public catalogue that creates that record. Missing only in exchange files.
+    var publicacionId: String?
 }
 
 struct AjustesCatalogo: Codable, Equatable {

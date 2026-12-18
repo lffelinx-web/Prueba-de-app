@@ -25,6 +25,7 @@ catalogo_comercial_publico/            ← lectura pública
     version: 3                         sube en cada publicación
     publicado: 1765584000000           ms desde 1970
     totalProductos: 3
+    publicacionId: "-Nx…"              id del registro en publicaciones/ e historial/
   productos/
     <id>/                              ver §3
 
@@ -120,6 +121,11 @@ Las observaciones de revisión que ya se corrigieron:
   - `historial/$entrada` y `publicaciones/$p`: administrador activo, y **solo altas** (`!data.exists() && newData.exists()`). Además, `autorUid === auth.uid`.
   - En el nodo público, la escritura está en `productos` y en `meta`, no en el nodo padre.
   - Por lo tanto, ni siquiera un administrador puede borrar `catalogo_comercial_publico`, `catalogo_comercial_admin`, `historial`, `publicaciones` o `borradores` completos, ni modificar entradas ya escritas.
+- **Ningún cambio al catálogo público sin publicación registrada.** `productos` y `meta` solo se pueden escribir o borrar si, en la misma escritura:
+  - `meta.version` sube exactamente 1;
+  - `meta.publicacionId` apunta a un registro de `publicaciones/` que se está creando ahora y que tiene su entrada de historial.
+
+  Por eso nadie, ni siquiera un administrador, puede borrar productos sueltos, todos los productos o `meta`, ni cambiar un precio sin publicar. Retirar productos sí funciona dentro de una publicación normal, incluso dejando el catálogo vacío; `meta` nunca se borra.
 - **Publicación atómica.** Todo se escribe en una sola actualización de varias rutas: `productos` completo, `meta`, `publicaciones/<id>` e `historial/<id>`, con el mismo `<id>`.
   - Cualquier cambio en `productos` exige que `meta.version` suba exactamente 1.
   - El registro de publicación debe llevar esa misma versión y tener su entrada de historial.
@@ -167,7 +173,7 @@ npm install
 npm test
 ```
 
-Qué cubren (27 pruebas):
+Qué cubren (31 pruebas):
 - **Reglas existentes sin cambios:** la raíz sigue cerrada; clientes, accesos y catálogo interno se comportan igual que antes.
 - **Visitante:** lee solo el nodo público; no lee la raíz, `ca_clientes` ni `ca_accesos`.
 - **Asesor y administrador inactivo:** no leen borradores, historial ni ajustes, y no escriben.
@@ -177,6 +183,7 @@ Qué cubren (27 pruebas):
   - publica los 31 productos reales en una sola escritura atómica;
   - una publicación con un producto inválido no escribe nada.
 - **Historial y publicaciones:** nadie las altera ni las borra, y tampoco los nodos superiores (con y sin escrituras de varias rutas).
+- **Sin publicación registrada:** no se borran productos ni `meta`, ni se modifica nada sin el registro, sin historial, con otro id o con un registro reutilizado. Retirar productos con una publicación atómica sí funciona: de 31 a 29 productos, y después a 0.
 - **Nodo público:** rechaza campos privados, decimales, descuentos y fórmulas incongruentes, metadatos incorrectos y rutas no permitidas.
 
 ## 8. Catálogo real e importación
