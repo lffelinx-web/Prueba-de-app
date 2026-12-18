@@ -3,6 +3,11 @@ on:
   push:
     branches-ignore: [certificados]
   workflow_dispatch:
+    inputs:
+      testflight:
+        description: 'Subir también esta rama a TestFlight (solo prueba interna; main no cambia)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -50,7 +55,8 @@ jobs:
           if-no-files-found: ignore
   testflight:
     needs: build
-    if: github.ref == 'refs/heads/main'
+    # main always uploads; any other branch only when started by hand with "testflight" checked.
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.testflight)
     runs-on: macos-26-intel
     timeout-minutes: 45
     permissions:

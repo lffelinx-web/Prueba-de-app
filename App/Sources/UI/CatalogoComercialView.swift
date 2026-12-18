@@ -2,14 +2,15 @@ import FirebaseAuth
 import SwiftUI
 
 /// Ajustes → Administración → Catálogo comercial. Administrators only.
-/// Test version: works on local data until the Firebase rules are approved.
+/// Reads and writes Firebase (`catalogo_comercial_admin` / `catalogo_comercial_publico`);
+/// the local source is kept for tests.
 struct CatalogoComercialView: View {
     @EnvironmentObject private var store: Store
 
     var body: some View {
         if store.esAdmin {
             ContenidoCatalogoComercial(catalogo: CatalogoComercialStore(
-                fuente: FuenteLocalCatalogo.compartida,
+                fuente: FuenteFirebaseCatalogo(raiz: store.raiz),
                 autorizado: { [weak tienda = store] in tienda?.esAdmin == true },
                 autor: { [weak tienda = store] in (Auth.auth().currentUser?.uid ?? "", tienda?.usuario?.nombre ?? "Administrador") }))
         } else {
@@ -58,9 +59,19 @@ private struct ContenidoCatalogoComercial: View {
                     }
                 }
                 .listRowBackground(Tema.advertencia.opacity(0.12))
+            } else {
+                Section {
+                    Label {
+                        Text("Conectado a Firebase. Los cambios se guardan como borradores; el catálogo web solo cambia cuando publicas.")
+                            .font(Tipo.detalle)
+                    } icon: {
+                        Image(systemName: "icloud").foregroundStyle(Tema.acento)
+                    }
+                }
+                .listRowBackground(Tema.acento.opacity(0.10))
             }
 
-            if catalogo.cargado && catalogo.estado.borradores.isEmpty {
+            if catalogo.cargado && catalogo.errorCarga == nil && catalogo.estado.borradores.isEmpty {
                 Section {
                     Button { importando = true } label: {
                         Label("Importar catálogo real", systemImage: "square.and.arrow.down")
@@ -196,6 +207,7 @@ private struct ContenidoCatalogoComercial: View {
         }
         .toolbar(.hidden, for: .tabBar)
         .task { if !catalogo.cargado { await catalogo.cargar() } }
+        .refreshable { await catalogo.cargar() }
         .onChange(of: categoria) { _, _ in marca = nil }
         .sheet(item: $editando) { e in
             EditorProductoComercial(catalogo: catalogo, inicial: e.producto, nuevo: e.nuevo, marcasSugeridas: catalogo.marcas(de: e.producto.categoria))

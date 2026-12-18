@@ -87,6 +87,42 @@ final class ValidacionComercialTests: XCTestCase {
                        "Con la oferta apagada el precio anterior solo se guarda")
     }
 
+    func testLimitesQueTambienRevisanLasReglas() {
+        XCTAssertFalse(ValidacionComercial.errores(celular { $0.descripcion = String(repeating: "a", count: 1001) }).isEmpty)
+        XCTAssertFalse(ValidacionComercial.errores(celular { $0.notasInternas = String(repeating: "a", count: 2001) }).isEmpty)
+        XCTAssertFalse(ValidacionComercial.errores(celular { $0.orden = 1000 }).isEmpty)
+        XCTAssertFalse(ValidacionComercial.errores(celular { $0.imagenURL = "https://" + String(repeating: "a", count: 500) }).isEmpty)
+        // 3,399 against 3,400 rounds to a 0 % discount, which the public rules reject.
+        XCTAssertFalse(ValidacionComercial.errores(celular { $0.oferta = Oferta(activa: true, precioAnterior: 3400) }).isEmpty)
+        XCTAssertEqual(ValidacionComercial.errores(celular { $0.oferta = Oferta(activa: true, precioAnterior: 3440) }), [], "1 %")
+    }
+
+    /// Keys written to Firebase must be exactly the ones the rules allow ($otro: false).
+    func testClavesPermitidasPorLasReglas() throws {
+        var p = celular { $0.oferta = Oferta(activa: true, precioAnterior: 3999) }
+        p.categoria = .motos
+        p.id = "mot-x"
+        p.semanasManual = 52
+        p.engancheManual = 300
+        p.pagoSemanalManual = 90
+        p.confirmado = false
+        p.notasInternas = "x"
+        let borrador = try XCTUnwrap(CodificacionCatalogo.firebase(p) as? [String: Any])
+        XCTAssertTrue(Set(borrador.keys).isSubset(of: ["id", "categoria", "marca", "modelo", "descripcion", "precioContado", "oferta", "semanasManual",
+                                                       "engancheManual", "pagoSemanalManual", "disponibilidad", "visible", "confirmado", "imagenURL",
+                                                       "orden", "notasInternas", "actualizado"]), "\(borrador.keys.sorted())")
+        let pub = try XCTUnwrap(PublicacionComercial.publico(p, ajustes: AjustesCatalogo()))
+        let publico = try XCTUnwrap(CodificacionCatalogo.firebase(pub) as? [String: Any])
+        XCTAssertEqual(Set(publico.keys), ["id", "categoria", "marca", "modelo", "nombre", "descripcion", "precioContado", "oferta",
+                                           "financiamiento", "disponibilidad", "imagenURL", "orden"])
+        let meta = MetaPublica(esquema: 1, version: 2, publicado: 1, totalProductos: 1, publicacionId: "-Nabc")
+        XCTAssertEqual(Set(try XCTUnwrap(CodificacionCatalogo.firebase(meta) as? [String: Any]).keys),
+                       ["esquema", "version", "publicado", "totalProductos", "publicacionId"])
+        let entrada = EntradaHistorial(id: "-Nabc", ts: 1, accion: .publicacion, productoId: nil, producto: nil, autorUid: "u", autorNombre: "A", cambios: [])
+        let h = try XCTUnwrap(CodificacionCatalogo.firebase(entrada) as? [String: Any])
+        XCTAssertTrue(Set(["id", "ts", "accion", "autorUid", "autorNombre"]).isSubset(of: Set(h.keys)))
+    }
+
     func testFinanciamientoManual() {
         var p = ProductoComercial(id: "mot-x", categoria: .motos, marca: "Italika", modelo: "DS150", precioContado: 27999)
         XCTAssertEqual(ValidacionComercial.errores(p), [])

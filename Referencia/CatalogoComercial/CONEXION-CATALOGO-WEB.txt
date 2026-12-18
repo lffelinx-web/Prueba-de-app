@@ -19,10 +19,10 @@ ejemplo-publico.json (los 31 productos reales como una publicación válida).
 
 ESTADO ACTUAL — IMPORTANTE
 --------------------------
-Las reglas de producción todavía NO incluyen el catálogo comercial y la raíz
-está cerrada. Hasta que se publique reglas-combinadas-propuestas.json y se haga
-la primera publicación desde la app, esa petición responderá:
+Mientras no se publiquen las reglas (PUBLICAR-REGLAS.md), la petición responde
   HTTP 401  {"error": "Permission denied"}
+Una vez publicadas, y antes de la primera publicación desde la app, responde
+  HTTP 200  null
 La web debe seguir mostrando su catálogo actual en ese caso (ver punto 3).
 
 

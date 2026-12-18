@@ -265,10 +265,17 @@ enum ValidacionComercial {
         if p.categoria != .otros && marca.isEmpty { errores.append("Escribe la marca.") }
         if p.precioContado <= 0 { errores.append("El precio de contado debe ser mayor a cero.") }
         if p.precioContado > precioMaximo { errores.append("El precio de contado es demasiado alto.") }
+        if p.descripcion.count > 1000 { errores.append("La descripción es demasiado larga (máximo 1,000 caracteres).") }
+        if p.notasInternas.count > 2000 { errores.append("Las notas internas son demasiado largas (máximo 2,000 caracteres).") }
+        if p.imagenURL.count > 500 { errores.append("El enlace de la imagen es demasiado largo.") }
+        if !(0...999).contains(p.orden) { errores.append("El orden debe estar entre 0 y 999.") }
         if p.oferta.activa {
             if let anterior = p.oferta.precioAnterior {
                 if anterior <= p.precioContado { errores.append("El precio anterior debe ser mayor al precio de contado.") }
                 if anterior > precioMaximo { errores.append("El precio anterior es demasiado alto.") }
+                if let pct = CalculoComercial.descuento(precioAnterior: anterior, precioActual: p.precioContado), !(1...99).contains(pct) {
+                    errores.append("El descuento debe quedar entre 1% y 99%.")
+                }
             } else {
                 errores.append("Captura el precio anterior para activar la oferta.")
             }

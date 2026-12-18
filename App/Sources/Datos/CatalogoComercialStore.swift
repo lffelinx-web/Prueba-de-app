@@ -240,9 +240,19 @@ final class CatalogoComercialStore: ObservableObject {
             estado = try await fuente.cargar()
             errorCarga = nil
         } catch {
-            errorCarga = error.localizedDescription
+            errorCarga = Self.mensaje(error)
         }
         cargado = true
+    }
+
+    /// Firebase answers "Permission denied" both for missing rights and for data the rules reject.
+    static func mensaje(_ error: Error) -> String {
+        if error is ErrorAdmin { return error.localizedDescription }
+        let texto = error.localizedDescription
+        if texto.localizedCaseInsensitiveContains("permission") {
+            return "Firebase rechazó la operación. Revisa que las reglas del catálogo comercial estén publicadas y que tu usuario sea administrador activo."
+        }
+        return texto
     }
 
     // MARK: Queries
@@ -478,7 +488,11 @@ final class CatalogoComercialStore: ObservableObject {
     private func ejecutar(_ trabajo: () async throws -> Void) async throws {
         trabajando = true
         defer { trabajando = false }
-        try await trabajo()
+        do {
+            try await trabajo()
+        } catch {
+            throw ErrorAdmin(Self.mensaje(error))
+        }
     }
 }
 

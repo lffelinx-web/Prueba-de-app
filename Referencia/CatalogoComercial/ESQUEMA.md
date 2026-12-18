@@ -1,9 +1,9 @@
 # Catálogo comercial: estructura en Firebase y esquema JSON
 
-Estado: **versión de prueba**.
-- La app trabaja con datos locales y ya trae el catálogo real para importarlo.
-- La capa de Firebase está lista, pero **no está conectada**.
-- Las reglas de `reglas-propuestas.json` **no se han aplicado** a producción. Solo se probaron en Firebase Emulator Suite (ver §7).
+Estado (rama `claude/catalogo-comercial`, versión 2.3.0):
+- **La app ya usa Firebase** (`FuenteFirebaseCatalogo`). `FuenteLocalCatalogo` se conserva solo para las pruebas.
+- Las reglas del catálogo **todavía no están publicadas en producción**. Ver [`PUBLICAR-REGLAS.md`](PUBLICAR-REGLAS.md). Hasta publicarlas, el módulo muestra el aviso «Firebase rechazó la operación» y no escribe nada.
+- La importación, la confirmación y la publicación son manuales. La app nunca publica sola.
 
 ## 1. Separación respecto a lo que ya existe
 
