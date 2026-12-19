@@ -52,8 +52,9 @@ enum CategoriaComercial: String, CaseIterable, Codable, Identifiable {
         }
     }
 
-    /// Down payment and weekly payment come from the validated formulas (cell phones, iPhone included).
-    var calculoAutomatico: Bool { self == .celulares }
+    /// Down payment and weekly payment come from the 52-week formula (cell phones, iPhone
+    /// included, and TVs). Tablets use it too, but they are identified by id (see `esTablet`).
+    var calculoAutomatico: Bool { self == .celulares || self == .pantallas }
 
     /// Short prefix for product ids.
     var prefijo: String {
@@ -120,20 +121,26 @@ struct ProductoComercial: Codable, Equatable, Identifiable {
     /// Down payment and weekly payment known, number of weeks still to be confirmed.
     /// Kept as is and never published as financing until the weeks are captured.
     var plazoPendiente: Bool {
-        !formulaAutomatica && semanasManual == nil && engancheManual != nil && pagoSemanalManual != nil
+        !formulaEstricta && semanasManual == nil && engancheManual != nil && pagoSemanalManual != nil
     }
 
     /// Tablets travel as "Otros artículos" (public schema v1) with a `tab-` id, which the web
     /// uses to show them under Tablets. Derived from the id: the drafts keep the v1 fields.
     var esTablet: Bool { categoria == .otros && id.hasPrefix(CalculoComercial.prefijoTablet) }
 
-    /// Financing comes from the 52-week formula: cell phones (published as `calculado: true`)
-    /// and tablets (stored in the manual fields and published as `calculado: false`).
+    /// Financing comes from the 52-week formula: cell phones (published as `calculado: true`),
+    /// tablets and TVs (published as `calculado: false`). The result is stored in the
+    /// `…Manual` fields of the draft and only recalculated when the cash price changes or an
+    /// administrator applies the formula update; publishing never recalculates.
     var formulaAutomatica: Bool { categoria.calculoAutomatico || esTablet }
+
+    /// Cell phones and tablets only accept quotes that match a formula (current or previous).
+    /// TVs keep the hand-captured quotes they had until the formula is applied to them.
+    var formulaEstricta: Bool { categoria == .celulares || esTablet }
 
     /// Cash price only: no financing and no pending quote.
     var soloContado: Bool {
-        !formulaAutomatica && semanasManual == nil && engancheManual == nil && pagoSemanalManual == nil
+        !formulaEstricta && semanasManual == nil && engancheManual == nil && pagoSemanalManual == nil
     }
 
     var nombreCompleto: String {
@@ -230,8 +237,11 @@ struct EntradaHistorial: Codable, Equatable, Identifiable {
 // MARK: - Calculations
 
 enum CalculoComercial {
-    static let semanasCelulares = 52
+    static let semanasFormula = 52
+    static let semanasCelulares = semanasFormula
     static let prefijoTablet = "tab-"
+    /// Cash prices up to this amount use the 5.91 % weekly factor; above it, 5.45 %.
+    static let limiteFactorSemanal = 8_000
 
     /// Precio de contado × 0.08, rounded to the nearest peso (halves up).
     /// Integer arithmetic so that results never depend on floating point.
@@ -240,8 +250,17 @@ enum CalculoComercial {
         return (precioContado * 8 + 50) / 100
     }
 
-    /// Precio de contado × 0.046875 (= 3/64), rounded to the nearest peso (halves up).
+    /// Precio de contado × 0.0591 (up to $8,000) or × 0.0545 (above $8,000), rounded to the
+    /// nearest peso (halves up). No smoothing between the two factors: the jump is intended.
     static func pagoSemanal(precioContado: Int) -> Int {
+        guard precioContado > 0 else { return 0 }
+        let factor = precioContado <= limiteFactorSemanal ? 591 : 545
+        return (precioContado * factor + 5_000) / 10_000
+    }
+
+    /// Previous weekly formula (× 0.046875 = 3/64). Kept only to reproduce what is already
+    /// published for drafts saved before the update; new values never use it.
+    static func pagoSemanalAnterior(precioContado: Int) -> Int {
         guard precioContado > 0 else { return 0 }
         return (precioContado * 3 + 32) / 64
     }
@@ -252,27 +271,68 @@ enum CalculoComercial {
         return Int((Double(anterior - precioActual) * 100 / Double(anterior)).rounded())
     }
 
-    static func financiamiento(_ p: ProductoComercial) -> Financiamiento? {
-        if p.categoria.calculoAutomatico {
-            guard p.precioContado > 0 else { return nil }
-            return Financiamiento(semanas: semanasCelulares, enganche: enganche(precioContado: p.precioContado),
-                                  pagoSemanal: pagoSemanal(precioContado: p.precioContado), calculado: true)
-        }
-        if p.esTablet {
-            guard p.precioContado > 0 else { return nil }
-            return Financiamiento(semanas: semanasCelulares, enganche: enganche(precioContado: p.precioContado),
-                                  pagoSemanal: pagoSemanal(precioContado: p.precioContado), calculado: false)
-        }
-        guard let semanas = p.semanasManual, let enganche = p.engancheManual, let pago = p.pagoSemanalManual else { return nil }
-        return Financiamiento(semanas: semanas, enganche: enganche, pagoSemanal: pago, calculado: false)
+    /// Current formula for cell phones, tablets and TVs: 52 weeks on the current cash price
+    /// (the promotional price when an offer is active).
+    static func formula(_ p: ProductoComercial) -> Financiamiento? {
+        guard p.formulaAutomatica, p.precioContado > 0 else { return nil }
+        return Financiamiento(semanas: semanasFormula, enganche: enganche(precioContado: p.precioContado),
+                              pagoSemanal: pagoSemanal(precioContado: p.precioContado), calculado: p.categoria == .celulares)
     }
 
-    /// Writes the formula into the manual fields of a tablet (after a price change, on import).
-    static func aplicarFormulaTablet(_ p: inout ProductoComercial) {
-        guard p.esTablet else { return }
-        p.semanasManual = semanasCelulares
-        p.engancheManual = enganche(precioContado: p.precioContado)
-        p.pagoSemanalManual = pagoSemanal(precioContado: p.precioContado)
+    /// Previous formula, for cell phones and tablets.
+    static func formulaAnterior(_ p: ProductoComercial) -> Financiamiento? {
+        guard p.formulaEstricta, p.precioContado > 0 else { return nil }
+        return Financiamiento(semanas: semanasFormula, enganche: enganche(precioContado: p.precioContado),
+                              pagoSemanal: pagoSemanalAnterior(precioContado: p.precioContado), calculado: p.categoria == .celulares)
+    }
+
+    /// What is published: the stored quote. A cell phone saved before the update has no stored
+    /// quote and keeps exactly what was published with the previous formula.
+    static func financiamiento(_ p: ProductoComercial) -> Financiamiento? {
+        if let semanas = p.semanasManual, let enganche = p.engancheManual, let pago = p.pagoSemanalManual {
+            return Financiamiento(semanas: semanas, enganche: enganche, pagoSemanal: pago, calculado: p.categoria == .celulares)
+        }
+        if p.categoria == .celulares { return formulaAnterior(p) }
+        return nil
+    }
+
+    /// The stored quote differs from the current formula (shown as "Fórmula anterior").
+    static func formulaDesactualizada(_ p: ProductoComercial) -> Bool {
+        guard let nueva = formula(p) else { return false }
+        return financiamiento(p) != nueva
+    }
+
+    /// Whether saving `p` over `anterior` must recalculate the quote: new product, change of
+    /// category or cash price, or a strict-formula product whose stored quote is incomplete.
+    static func debeRecalcular(_ p: ProductoComercial, anterior: ProductoComercial?) -> Bool {
+        guard p.formulaAutomatica else { return false }
+        guard let anterior else { return true }
+        if anterior.categoria != p.categoria || anterior.precioContado != p.precioContado { return true }
+        guard p.formulaEstricta else { return false }
+        // Cell phones and tablets: an incomplete quote, or one that follows neither formula
+        // (edited by an older version), is recalculated. A cell phone without a stored quote
+        // keeps publishing the previous formula until its price changes or it is updated.
+        let capturados = [p.semanasManual, p.engancheManual, p.pagoSemanalManual].compactMap { $0 }.count
+        if capturados == 0 { return p.esTablet }
+        if capturados < 3 { return true }
+        let f = financiamiento(p)
+        return f != formula(p) && f != formulaAnterior(p)
+    }
+
+    /// Writes the current formula into the draft (price change, new product, formula update).
+    static func aplicarFormula(_ p: inout ProductoComercial) {
+        guard let f = formula(p) else { return }
+        p.semanasManual = f.semanas
+        p.engancheManual = f.enganche
+        p.pagoSemanalManual = f.pagoSemanal
+    }
+}
+
+extension ProductoPublico {
+    /// Public cards do not show the term for cell phones and tablets (only enganche and weekly
+    /// payment); TVs and the other categories keep it.
+    var muestraPlazo: Bool {
+        !(categoria == .celulares || (categoria == .otros && id.hasPrefix(CalculoComercial.prefijoTablet)))
     }
 }
 
@@ -307,13 +367,17 @@ enum ValidacionComercial {
                 errores.append("Captura el precio anterior para activar la oferta.")
             }
         }
-        if p.esTablet {
-            var esperado = p
-            CalculoComercial.aplicarFormulaTablet(&esperado)
-            if (p.semanasManual, p.engancheManual, p.pagoSemanalManual) != (esperado.semanasManual, esperado.engancheManual, esperado.pagoSemanalManual) {
-                errores.append("El financiamiento de la tablet debe seguir la fórmula de 52 semanas.")
+        if p.formulaEstricta {
+            let capturados = [p.semanasManual, p.engancheManual, p.pagoSemanalManual].compactMap { $0 }.count
+            if capturados == 0 && p.esTablet {
+                errores.append("La tablet necesita su cotización a 52 semanas.")
+            } else if capturados > 0 {
+                let f = CalculoComercial.financiamiento(p)
+                if capturados < 3 || (f != CalculoComercial.formula(p) && f != CalculoComercial.formulaAnterior(p)) {
+                    errores.append("El financiamiento debe seguir la fórmula de 52 semanas.")
+                }
             }
-        } else if !p.categoria.calculoAutomatico {
+        } else {
             let importes = [p.engancheManual, p.pagoSemanalManual].compactMap { $0 }
             if importes.count == 1 || (p.semanasManual != nil && importes.count < 2) {
                 errores.append("Captura enganche y pago semanal (las semanas pueden quedar pendientes), o deja los tres vacíos.")
@@ -344,12 +408,32 @@ enum ReglasPublicadas {
         set { UserDefaults.standard.set(newValue, forKey: claveTablets) }
     }
 
+    static let claveFormulaEscalonada = "catalogoComercial.reglasAdmitenFormulaEscalonada"
+
+    /// Turned on by an administrator, on this device, once the rules that accept the tiered
+    /// weekly formula for cell phones (`calculado: true`) are published. Off by default: the
+    /// published rules only accept the previous formula (× 3/64) for cell phones, so a cell
+    /// phone with the new quote stays as a draft and publishing is blocked with a warning.
+    /// Tablets and TVs are published as manual financing and are not affected.
+    static var admiteFormulaEscalonada: Bool {
+        get { UserDefaults.standard.bool(forKey: claveFormulaEscalonada) }
+        set { UserDefaults.standard.set(newValue, forKey: claveFormulaEscalonada) }
+    }
+
+    /// A cell phone whose published quote the current rules would reject.
+    static func bloqueoFormula(_ p: ProductoComercial) -> String? {
+        guard p.categoria == .celulares, !admiteFormulaEscalonada,
+              let f = CalculoComercial.financiamiento(p), f != CalculoComercial.formulaAnterior(p) else { return nil }
+        return "Las reglas de Firebase vigentes solo aceptan la fórmula anterior en celulares. Este celular queda como borrador hasta que autorices y publiques las reglas de la fórmula nueva."
+    }
+
     /// Id prefixes accepted for each category (`$id.beginsWith(...)` in the rules).
     static func prefijos(_ c: CategoriaComercial) -> [String] {
         c == .otros && admiteTablets ? [c.prefijo + "-", CalculoComercial.prefijoTablet] : [c.prefijo + "-"]
     }
 
     static func bloqueo(_ p: ProductoComercial) -> String? {
+        if let formula = bloqueoFormula(p) { return formula }
         guard !prefijos(p.categoria).contains(where: { p.id.hasPrefix($0) }) else { return nil }
         if p.esTablet {
             return "Las reglas de Firebase vigentes solo publican identificadores otr- en Otros artículos. La tablet queda como borrador hasta que autorices actualizar las reglas."

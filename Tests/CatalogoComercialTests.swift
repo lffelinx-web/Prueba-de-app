@@ -2,8 +2,8 @@ import XCTest
 @testable import CentroDeDatos
 
 final class CalculoComercialTests: XCTestCase {
-    /// The validated table: price → down payment, weekly payment.
-    func testTablaValidada() {
+    /// The previous validated table (× 3/64), still used to reproduce what is published.
+    func testTablaFormulaAnterior() {
         let tabla: [(Int, Int, Int)] = [
             (3399, 272, 159),
             (4999, 400, 234),
@@ -13,38 +13,57 @@ final class CalculoComercialTests: XCTestCase {
         ]
         for (precio, enganche, pago) in tabla {
             XCTAssertEqual(CalculoComercial.enganche(precioContado: precio), enganche, "enganche de \(precio)")
-            XCTAssertEqual(CalculoComercial.pagoSemanal(precioContado: precio), pago, "pago semanal de \(precio)")
+            XCTAssertEqual(CalculoComercial.pagoSemanalAnterior(precioContado: precio), pago, "pago semanal de \(precio)")
         }
     }
 
     func testCoincideConLaFormulaDecimal() {
         for precio in stride(from: 100, through: 60_000, by: 37) {
             XCTAssertEqual(CalculoComercial.enganche(precioContado: precio), Int((Double(precio) * 0.08).rounded()), "\(precio)")
-            XCTAssertEqual(CalculoComercial.pagoSemanal(precioContado: precio), Int((Double(precio) * 0.046875).rounded()), "\(precio)")
+            XCTAssertEqual(CalculoComercial.pagoSemanalAnterior(precioContado: precio), Int((Double(precio) * 0.046875).rounded()), "\(precio)")
+            let factor = precio <= 8000 ? 591 : 545
+            // Exact halves are checked in testRedondeoDeMedios (binary doubles cannot hold them).
+            if (precio * factor) % 10_000 != 5_000 {
+                XCTAssertEqual(CalculoComercial.pagoSemanal(precioContado: precio),
+                               Int((Double(precio) * (precio <= 8000 ? 0.0591 : 0.0545)).rounded()), "\(precio)")
+            }
         }
     }
 
     func testRedondeoDeMedios() {
         // 1,000 × 0.046875 = 46.875 → 47; 32 × 0.046875 = 1.5 → 2; 25 × 0.08 = 2.0 → 2; 1,250 × 0.08 = 100 → 100.
-        XCTAssertEqual(CalculoComercial.pagoSemanal(precioContado: 1000), 47)
-        XCTAssertEqual(CalculoComercial.pagoSemanal(precioContado: 32), 2)
+        XCTAssertEqual(CalculoComercial.pagoSemanalAnterior(precioContado: 1000), 47)
+        XCTAssertEqual(CalculoComercial.pagoSemanalAnterior(precioContado: 32), 2)
+        // 5,000 × 0.0591 = 295.5 → 296; 9,000 × 0.0545 = 490.5 → 491; 1,000 × 0.0591 = 59.1 → 59.
+        XCTAssertEqual(CalculoComercial.pagoSemanal(precioContado: 5000), 296)
+        XCTAssertEqual(CalculoComercial.pagoSemanal(precioContado: 9000), 491)
+        XCTAssertEqual(CalculoComercial.pagoSemanal(precioContado: 1000), 59)
+        XCTAssertEqual(CalculoComercial.pagoSemanal(precioContado: 0), 0)
         XCTAssertEqual(CalculoComercial.enganche(precioContado: 25), 2)
         XCTAssertEqual(CalculoComercial.enganche(precioContado: 1250), 100)
         XCTAssertEqual(CalculoComercial.enganche(precioContado: 0), 0)
         XCTAssertEqual(CalculoComercial.pagoSemanal(precioContado: -5), 0)
     }
 
-    func testFinanciamientoSoloAutomaticoEnCelulares() {
-        let cel = ProductoComercial(id: "a", categoria: .celulares, marca: "Apple", modelo: "iPhone 13", precioContado: 10499,
-                                    semanasManual: 10, engancheManual: 1, pagoSemanalManual: 1)
+    func testFinanciamientoPublicado() {
+        // A cell phone saved before the update (no stored quote) keeps the previous formula.
+        var cel = ProductoComercial(id: "cel-a", categoria: .celulares, marca: "Motorola", modelo: "Edge 70 Fusion", precioContado: 10499)
         XCTAssertEqual(CalculoComercial.financiamiento(cel), Financiamiento(semanas: 52, enganche: 840, pagoSemanal: 492, calculado: true))
+        XCTAssertTrue(CalculoComercial.formulaDesactualizada(cel))
+        CalculoComercial.aplicarFormula(&cel)
+        XCTAssertEqual(CalculoComercial.financiamiento(cel), Financiamiento(semanas: 52, enganche: 840, pagoSemanal: 572, calculado: true))
+        XCTAssertFalse(CalculoComercial.formulaDesactualizada(cel))
 
-        var tv = ProductoComercial(id: "b", categoria: .pantallas, marca: "Hisense", modelo: "43", precioContado: 5999)
-        XCTAssertNil(CalculoComercial.financiamiento(tv), "Sin captura manual no hay financiamiento")
-        tv.semanasManual = 52
-        tv.engancheManual = 600
-        tv.pagoSemanalManual = 290
-        XCTAssertEqual(CalculoComercial.financiamiento(tv), Financiamiento(semanas: 52, enganche: 600, pagoSemanal: 290, calculado: false))
+        // TVs: the stored quote is published as manual financing (calculado: false).
+        var tv = ProductoComercial(id: "pan-b", categoria: .pantallas, marca: "Hisense", modelo: "43", precioContado: 4299)
+        XCTAssertNil(CalculoComercial.financiamiento(tv), "Sin cotización guardada no hay financiamiento")
+        tv.semanasManual = 26
+        tv.engancheManual = 215
+        tv.pagoSemanalManual = 319
+        XCTAssertEqual(CalculoComercial.financiamiento(tv), Financiamiento(semanas: 26, enganche: 215, pagoSemanal: 319, calculado: false))
+        XCTAssertTrue(CalculoComercial.formulaDesactualizada(tv))
+        CalculoComercial.aplicarFormula(&tv)
+        XCTAssertEqual(CalculoComercial.financiamiento(tv), Financiamiento(semanas: 52, enganche: 344, pagoSemanal: 254, calculado: false))
     }
 
     func testDescuento() {
@@ -239,6 +258,9 @@ final class PublicacionComercialTests: XCTestCase {
 
 @MainActor
 final class CatalogoComercialStoreTests: XCTestCase {
+    override func setUp() { ReglasPublicadas.admiteFormulaEscalonada = true }
+    override func tearDown() { ReglasPublicadas.admiteFormulaEscalonada = false }
+
     private func store(admin: Bool = true, inicial: EstadoCatalogoComercial = EstadoCatalogoComercial()) -> CatalogoComercialStore {
         let fuente = FuenteLocalCatalogo(archivo: nil, inicial: inicial)
         var t = 1000.0
@@ -261,7 +283,7 @@ final class CatalogoComercialStoreTests: XCTestCase {
 
         try await s.publicar()
         XCTAssertEqual(s.estado.meta?.version, 1)
-        XCTAssertEqual(s.estado.publicados[guardado.id]?.financiamiento?.pagoSemanal, 159)
+        XCTAssertEqual(s.estado.publicados[guardado.id]?.financiamiento, Financiamiento(semanas: 52, enganche: 272, pagoSemanal: 201, calculado: true))
         XCTAssertTrue(s.diferencia.vacia)
         XCTAssertEqual(s.estadoWeb(guardado), .publicado)
 
@@ -270,7 +292,9 @@ final class CatalogoComercialStoreTests: XCTestCase {
         try await s.guardar(editado)
         let entrada = try XCTUnwrap(s.estado.historial.last)
         XCTAssertEqual(entrada.accion, .edicion)
-        XCTAssertEqual(entrada.cambios, [CambioCampo(campo: "Precio de contado", antes: "$3,399", despues: "$3,199")])
+        XCTAssertEqual(entrada.cambios, [CambioCampo(campo: "Precio de contado", antes: "$3,399", despues: "$3,199"),
+                                         CambioCampo(campo: "Enganche", antes: "$272", despues: "$256"),
+                                         CambioCampo(campo: "Pago semanal", antes: "$201", despues: "$189")])
         XCTAssertEqual(entrada.autorNombre, "Admin")
         XCTAssertEqual(s.estadoWeb(editado), .pendiente)
 
@@ -650,11 +674,19 @@ final class CatalogoRealTests: XCTestCase {
         for privado in ["notasInternas", "confirmado", "visible", "Importado", "assets/", "semanasManual", "engancheManual", "idWebActual"] {
             XCTAssertFalse(json.contains(privado), "Dato privado en el nodo público: \(privado)")
         }
-        // Cell phone price change keeps the automatic formula.
+        // A cell phone price change recalculates with the current formula (shown before saving).
         var p = try XCTUnwrap(s.producto("cel-oppo-a6c-128-gb"))
         p.precioContado = 4599
         try await s.guardar(p)
-        XCTAssertEqual(s.propuesto[p.id]?.financiamiento, Financiamiento(semanas: 52, enganche: 368, pagoSemanal: 216, calculado: true))
+        XCTAssertEqual(CalculoComercial.financiamiento(try XCTUnwrap(s.producto(p.id))),
+                       Financiamiento(semanas: 52, enganche: 368, pagoSemanal: 272, calculado: true))
+        // The published rules only accept the previous formula for cell phones: it stays out
+        // and the publication is blocked instead of withdrawing it or failing in Firebase.
+        XCTAssertNil(s.propuesto[p.id])
+        XCTAssertEqual(s.retirosNoIntencionales.map(\.id), [p.id])
+        ReglasPublicadas.admiteFormulaEscalonada = true
+        defer { ReglasPublicadas.admiteFormulaEscalonada = false }
+        XCTAssertEqual(s.propuesto[p.id]?.financiamiento, Financiamiento(semanas: 52, enganche: 368, pagoSemanal: 272, calculado: true))
     }
 
     func testBusquedaYFiltros() async throws {
@@ -691,13 +723,16 @@ final class CatalogoRealTests: XCTestCase {
 
 @MainActor
 final class AltaCatorceArticulosTests: XCTestCase {
+    override func setUp() { ReglasPublicadas.admiteFormulaEscalonada = true }
+    override func tearDown() { ReglasPublicadas.admiteFormulaEscalonada = false }
+
     static let contado: [String: Int] = [
         "otr-oster-bvstdcs51b-013": 699, "otr-taurus-belgica-up": 799, "otr-rca-rc-1025": 599,
         "otr-oster-blst4108-013": 1099, "otr-oster-gcstbs3802": 599, "otr-xiaomi-redmi-watch-6": 1999,
         "otr-kaiser-kxb-6020": 3799, "otr-amazon-echo-show-5-3-gen": 1899, "otr-amazon-echo-pop": 899,
         "otr-kaiser-ksb-4108": 1699, "otr-kaiser-msa-7515mx": 2699,
     ]
-    /// Price, down payment, weekly payment (52 weeks), as given by the owner.
+    /// Price, down payment, weekly payment (52 weeks), as given by the owner (previous formula).
     static let tablets: [String: (Int, Int, Int)] = [
         "tab-xiaomi-redmi-pad-2": (4999, 400, 234),
         "tab-tcl-10-gen4": (4199, 336, 197),
@@ -768,7 +803,8 @@ final class AltaCatorceArticulosTests: XCTestCase {
             let p = try XCTUnwrap(productos[id], id)
             XCTAssertTrue(p.esTablet && p.formulaAutomatica && !p.soloContado, id)
             XCTAssertEqual(CalculoComercial.enganche(precioContado: precio), enganche, id)
-            XCTAssertEqual(CalculoComercial.pagoSemanal(precioContado: precio), pago, id)
+            XCTAssertEqual(CalculoComercial.pagoSemanalAnterior(precioContado: precio), pago, id)
+            XCTAssertTrue(CalculoComercial.formulaDesactualizada(p), "El paquete trae la fórmula anterior: \(id)")
             XCTAssertEqual([p.semanasManual, p.engancheManual, p.pagoSemanalManual], [52, enganche, pago], "Serialización v1 de borrador: \(id)")
             XCTAssertEqual(CalculoComercial.financiamiento(p), Financiamiento(semanas: 52, enganche: enganche, pagoSemanal: pago, calculado: false), id)
             XCTAssertTrue(p.notasInternas.contains("revisarla antes de publicar"), id)
@@ -889,7 +925,7 @@ final class AltaCatorceArticulosTests: XCTestCase {
         tablet.precioContado = 5299
         try await s.guardar(tablet)
         let guardada = try XCTUnwrap(s.producto("tab-xiaomi-redmi-pad-2"))
-        XCTAssertEqual([guardada.semanasManual, guardada.engancheManual, guardada.pagoSemanalManual], [52, 424, 248])
+        XCTAssertEqual([guardada.semanasManual, guardada.engancheManual, guardada.pagoSemanalManual], [52, 424, 313])
         XCTAssertEqual(s.estado.historial.last?.cambios.map(\.campo), ["Precio de contado", "Enganche", "Pago semanal"])
         // A hand-typed amount cannot drift from the formula.
         var alterada = guardada
@@ -999,6 +1035,7 @@ final class AltaCatorceArticulosTests: XCTestCase {
         }
         try await s.guardar(try XCTUnwrap(s.producto("tab-tcl-11-fe")))
         XCTAssertEqual(s.producto("tab-tcl-11-fe")?.engancheManual, 400, "Guardar en esta versión recalcula")
+        XCTAssertEqual(s.producto("tab-tcl-11-fe")?.pagoSemanalManual, 295)
         XCTAssertTrue(s.retirosNoIntencionales.isEmpty)
     }
 
@@ -1011,5 +1048,317 @@ final class AltaCatorceArticulosTests: XCTestCase {
             XCTFail("Un asesor no importa")
         } catch {}
         XCTAssertTrue(s.estado.borradores.isEmpty)
+    }
+}
+
+// MARK: - Tiered weekly formula (cell phones, tablets and TVs)
+
+@MainActor
+final class FormulaEscalonadaTests: XCTestCase {
+    override func tearDown() {
+        ReglasPublicadas.admiteFormulaEscalonada = false
+        ReglasPublicadas.admiteTablets = false
+    }
+
+    /// The owner's mandatory examples: contado → enganche, pago semanal.
+    static let ejemplos: [(String, Int, Int, Int)] = [
+        ("A07", 3399, 272, 201), ("A17", 4999, 400, 295), ("A37", 9499, 760, 518), ("A57", 11499, 920, 627),
+        ("Magic 8 Lite 256", 8499, 680, 463), ("HONOR 600", 14499, 1160, 790), ("G77", 7999, 640, 473),
+        ("Edge 70 Fusion", 10499, 840, 572), ("iPhone 15", 11299, 904, 616), ("Redmi Pad 2", 4999, 400, 295),
+        ("TCL 10 Gen 4", 4199, 336, 248), ("TCL 11 FE", 5199, 416, 307), ("Hisense 43", 4299, 344, 254),
+        ("Hisense 50", 5999, 480, 355), ("TCL 50", 6999, 560, 414), ("Hisense 65", 8999, 720, 490),
+    ]
+
+    /// The 30 affected products: published today (v8) → new values.
+    static let afectados: [String: (anterior: Financiamiento, enganche: Int, pago: Int)] = {
+        func c(_ e: Int, _ w: Int) -> Financiamiento { Financiamiento(semanas: 52, enganche: e, pagoSemanal: w, calculado: true) }
+        func m(_ s: Int, _ e: Int, _ w: Int) -> Financiamiento { Financiamiento(semanas: s, enganche: e, pagoSemanal: w, calculado: false) }
+        return [
+            "cel-apple-iphone-15-128-gb": (c(904, 530), 904, 616),
+            "cel-honor-600-512-gb": (c(1160, 680), 1160, 790),
+            "cel-honor-magic-8-lite-256-gb": (c(680, 398), 680, 463),
+            "cel-honor-magic-8-lite-512-gb": (c(800, 469), 800, 545),
+            "cel-honor-play-20c-64-gb": (c(304, 178), 304, 225),
+            "cel-honor-x6e-128-gb": (c(448, 262), 448, 331),
+            "cel-honor-x7d-256-gb": (c(544, 319), 544, 402),
+            "cel-honor-x8d-256-gb": (c(608, 356), 608, 449),
+            "cel-motorola-edge-70-fusion-256-gb": (c(840, 492), 840, 572),
+            "cel-motorola-moto-g17-power-256-gb": (c(520, 305), 520, 384),
+            "cel-motorola-moto-g77-256-gb": (c(640, 375), 640, 473),
+            "cel-oppo-a6c-128-gb": (c(400, 234), 400, 295),
+            "cel-samsung-galaxy-a07-128-gb": (c(272, 159), 272, 201),
+            "cel-samsung-galaxy-a17-128-gb": (c(400, 234), 400, 295),
+            "cel-samsung-galaxy-a27-128-gb": (c(600, 352), 600, 443),
+            "cel-samsung-galaxy-a37-256-gb": (c(760, 445), 760, 518),
+            "cel-samsung-galaxy-a57-256-gb": (c(920, 539), 920, 627),
+            "cel-tecno-spark-go-3-128-gb": (c(280, 164), 280, 207),
+            "cel-tecno-spark-go-3-64-gb": (c(240, 141), 240, 177),
+            "cel-xiaomi-redmi-a7-64-gb": (c(240, 141), 240, 177),
+            "cel-xiaomi-redmi-a7-pro-128-gb": (c(272, 159), 272, 201),
+            "cel-xiaomi-redmi-note-15-256-gb": (c(520, 305), 520, 384),
+            "cel-xiaomi-redmi-note-15-pro-256-gb": (c(608, 356), 608, 449),
+            "tab-tcl-10-gen4": (m(52, 336, 197), 336, 248),
+            "tab-tcl-11-fe": (m(52, 416, 244), 416, 307),
+            "tab-xiaomi-redmi-pad-2": (m(52, 400, 234), 400, 295),
+            "pan-hisense-43a60sv": (m(26, 215, 319), 344, 254),
+            "pan-hisense-50a65nv": (m(26, 300, 445), 480, 355),
+            "pan-hisense-65a6nv": (m(26, 450, 667), 720, 490),
+            "pan-tcl-50q5k": (m(26, 350, 519), 560, 414),
+        ]
+    }()
+
+    func testEjemplosObligatorios() {
+        for (nombre, contado, enganche, pago) in Self.ejemplos {
+            XCTAssertEqual(CalculoComercial.enganche(precioContado: contado), enganche, nombre)
+            XCTAssertEqual(CalculoComercial.pagoSemanal(precioContado: contado), pago, nombre)
+        }
+    }
+
+    func testLimiteDeOchoMil() {
+        XCTAssertEqual(CalculoComercial.pagoSemanal(precioContado: 7999), 473)
+        XCTAssertEqual(CalculoComercial.pagoSemanal(precioContado: 8000), 473, "$8,000 usa 0.0591")
+        XCTAssertEqual(CalculoComercial.pagoSemanal(precioContado: 8001), 436, "Arriba de $8,000 usa 0.0545, sin interpolar")
+        XCTAssertEqual(CalculoComercial.enganche(precioContado: 8000), 640)
+        XCTAssertEqual(CalculoComercial.enganche(precioContado: 8001), 640)
+    }
+
+    /// One centralized formula for the three categories; tablets only by id in "Otros".
+    func testCategoriasConFormula() {
+        let cel = ProductoComercial(id: "cel-x", categoria: .celulares, marca: "Samsung", modelo: "A07", precioContado: 3399)
+        let tab = ProductoComercial(id: "tab-x", categoria: .otros, marca: "TCL", modelo: "10", precioContado: 4199)
+        let pan = ProductoComercial(id: "pan-x", categoria: .pantallas, marca: "Hisense", modelo: "43", precioContado: 4299)
+        XCTAssertEqual(CalculoComercial.formula(cel), Financiamiento(semanas: 52, enganche: 272, pagoSemanal: 201, calculado: true))
+        XCTAssertEqual(CalculoComercial.formula(tab), Financiamiento(semanas: 52, enganche: 336, pagoSemanal: 248, calculado: false))
+        XCTAssertEqual(CalculoComercial.formula(pan), Financiamiento(semanas: 52, enganche: 344, pagoSemanal: 254, calculado: false))
+        // Motos (125 weeks), bikes (52 weeks) and the other "Otros" items keep their own quotes.
+        let moto = ProductoComercial(id: "mot-x", categoria: .motos, marca: "BDS", modelo: "Thunder", precioContado: 23999,
+                                     semanasManual: 125, engancheManual: 810, pagoSemanalManual: 463)
+        let bici = ProductoComercial(id: "bic-x", categoria: .bicis, marca: "Kiwo", modelo: "SH801", precioContado: 6999,
+                                     semanasManual: 52, engancheManual: 800, pagoSemanalManual: 409)
+        let contado = ProductoComercial(id: "otr-x", categoria: .otros, marca: "Oster", modelo: "Licuadora", precioContado: 699)
+        for p in [moto, bici, contado] {
+            XCTAssertFalse(p.formulaAutomatica, p.id)
+            XCTAssertNil(CalculoComercial.formula(p), p.id)
+            XCTAssertFalse(CalculoComercial.formulaDesactualizada(p), p.id)
+            var cambiado = p
+            cambiado.precioContado += 500
+            XCTAssertFalse(CalculoComercial.debeRecalcular(cambiado, anterior: p), p.id)
+        }
+        XCTAssertEqual(CalculoComercial.financiamiento(moto)?.semanas, 125)
+        XCTAssertEqual(CalculoComercial.financiamiento(bici)?.semanas, 52)
+        XCTAssertNil(CalculoComercial.financiamiento(contado), "Los de contado no ganan financiamiento")
+        XCTAssertTrue(contado.soloContado)
+    }
+
+    func testValidacion() {
+        var cel = ProductoComercial(id: "cel-x", categoria: .celulares, marca: "Samsung", modelo: "A07", precioContado: 3399)
+        XCTAssertEqual(ValidacionComercial.errores(cel), [], "Sin cotización guardada: fórmula anterior")
+        CalculoComercial.aplicarFormula(&cel)
+        XCTAssertEqual(ValidacionComercial.errores(cel), [])
+        cel.pagoSemanalManual = 159
+        XCTAssertEqual(ValidacionComercial.errores(cel), [], "La fórmula anterior sigue siendo válida (lo que ya está publicado)")
+        cel.pagoSemanalManual = 200
+        XCTAssertFalse(ValidacionComercial.errores(cel).isEmpty)
+        cel.pagoSemanalManual = nil
+        XCTAssertFalse(ValidacionComercial.errores(cel).isEmpty, "Cotización incompleta")
+        var tv = ProductoComercial(id: "pan-x", categoria: .pantallas, marca: "Hisense", modelo: "43", precioContado: 4299,
+                                   semanasManual: 26, engancheManual: 215, pagoSemanalManual: 319)
+        XCTAssertEqual(ValidacionComercial.errores(tv), [], "Las pantallas conservan su cotización hasta actualizarla")
+        tv.engancheManual = 4299
+        XCTAssertFalse(ValidacionComercial.errores(tv).isEmpty)
+    }
+
+    func testTarjetaPublicaSinPlazoEnCelularesYTablets() throws {
+        ReglasPublicadas.admiteTablets = true
+        let ajustes = AjustesCatalogo()
+        let casos: [(ProductoComercial, Bool)] = [
+            (ProductoComercial(id: "cel-x", categoria: .celulares, marca: "Samsung", modelo: "A07", precioContado: 3399), false),
+            (ProductoComercial(id: "tab-x", categoria: .otros, marca: "TCL", modelo: "10", precioContado: 4199,
+                               semanasManual: 52, engancheManual: 336, pagoSemanalManual: 248), false),
+            (ProductoComercial(id: "pan-x", categoria: .pantallas, marca: "Hisense", modelo: "43", precioContado: 4299,
+                               semanasManual: 52, engancheManual: 344, pagoSemanalManual: 254), true),
+            (ProductoComercial(id: "mot-x", categoria: .motos, marca: "BDS", modelo: "Thunder", precioContado: 23999,
+                               semanasManual: 125, engancheManual: 810, pagoSemanalManual: 463), true),
+        ]
+        for (p, plazo) in casos {
+            XCTAssertEqual(try XCTUnwrap(PublicacionComercial.publico(p, ajustes: ajustes), p.id).muestraPlazo, plazo, p.id)
+        }
+    }
+
+    // MARK: Store
+
+    private func store(_ fuente: FuenteLocalCatalogo = FuenteLocalCatalogo(archivo: nil)) -> CatalogoComercialStore {
+        var t = 1000.0
+        return CatalogoComercialStore(fuente: fuente, autorizado: { true }, autor: { ("uid1", "Admin") }, reloj: { t += 1; return t })
+    }
+
+    /// The 45 products as published today (v8): pantallas at 26 weeks, motos at 125, bike at 52.
+    private func storeComoProduccion() async throws -> CatalogoComercialStore {
+        let s = store()
+        await s.cargar()
+        try await s.importar(s.planImportacion(RecursosCatalogoReal.paquete()), reemplazarConflictos: false)
+        try await s.importar(s.planImportacion(RecursosCatalogoReal.paquete(RecursosCatalogoReal.alta14)), reemplazarConflictos: false)
+        for p in s.productos where p.plazoPendiente {
+            var x = p
+            x.semanasManual = p.categoria == .pantallas ? 26 : p.categoria == .motos ? 125 : 52
+            try await s.guardar(x)
+        }
+        try await s.confirmar(s.porConfirmar.map(\.id))
+        ReglasPublicadas.admiteTablets = true
+        try await s.publicar()
+        XCTAssertEqual(s.estado.publicados.count, 45)
+        for (id, valores) in Self.afectados {
+            XCTAssertEqual(s.estado.publicados[id]?.financiamiento, valores.anterior, "Como en producción: \(id)")
+        }
+        return s
+    }
+
+    /// No migration on load; the update lists old → new, writes drafts only, and publishing is
+    /// a separate step that the current rules block for cell phones until they are updated.
+    func testActualizacionIncrementalDeLos30() async throws {
+        let s = try await storeComoProduccion()
+        let antes = s.estado.publicados
+        let version = try XCTUnwrap(s.estado.meta?.version)
+        let historial = s.estado.historial.count
+        XCTAssertTrue(s.diferencia.vacia, "Cargar no migra nada")
+
+        let lista = s.actualizacionFormulas
+        XCTAssertEqual(Set(lista.map(\.id)), Set(Self.afectados.keys))
+        for c in lista {
+            let esperado = try XCTUnwrap(Self.afectados[c.id])
+            XCTAssertEqual(c.antes, esperado.anterior, c.id)
+            XCTAssertEqual(c.despues, Financiamiento(semanas: 52, enganche: esperado.enganche, pagoSemanal: esperado.pago,
+                                                     calculado: c.producto.categoria == .celulares), c.id)
+        }
+        XCTAssertEqual(s.estado.historial.count, historial, "La vista previa no escribe")
+
+        let n = try await s.aplicarFormulas(lista.map(\.id))
+        XCTAssertEqual(n, 30)
+        XCTAssertEqual(s.estado.borradores.count, 45, "Sin duplicados ni bajas")
+        XCTAssertEqual(s.estado.historial.count, historial + 30)
+        XCTAssertTrue(s.estado.historial.suffix(30).allSatisfy { $0.accion == .edicion })
+        XCTAssertEqual(s.estado.publicados, antes, "Actualizar no publica")
+        XCTAssertEqual(s.estado.meta?.version, version)
+        XCTAssertEqual(s.diferencia.cambios.count, 30)
+        XCTAssertTrue(s.actualizacionFormulas.isEmpty)
+        let repetidos = try await s.aplicarFormulas(lista.map(\.id))
+        XCTAssertEqual(repetidos, 0, "Idempotente")
+
+        // Current rules: cell phones only with the previous formula → blocked, nothing written.
+        XCTAssertEqual(Set(s.retirosNoIntencionales.map(\.id)), Set(Self.afectados.keys.filter { $0.hasPrefix("cel-") }))
+        do {
+            try await s.publicar()
+            XCTFail("Las reglas vigentes rechazarían los celulares")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("fórmula nueva"), error.localizedDescription)
+        }
+        XCTAssertEqual(s.estado.publicados, antes)
+        XCTAssertEqual(s.estado.meta?.version, version)
+
+        // Once the authorized rules are published and the switch is on, the atomic publication goes out.
+        ReglasPublicadas.admiteFormulaEscalonada = true
+        try await s.publicar()
+        XCTAssertEqual(s.estado.publicados.count, 45)
+        XCTAssertEqual(s.estado.meta?.version, version + 1)
+        XCTAssertEqual(s.estado.meta?.publicacionId, s.estado.historial.last?.id)
+        for (id, publicado) in s.estado.publicados {
+            if let esperado = Self.afectados[id] {
+                XCTAssertEqual(publicado.financiamiento, Financiamiento(semanas: 52, enganche: esperado.enganche, pagoSemanal: esperado.pago,
+                                                                        calculado: publicado.categoria == .celulares), id)
+                var sinFinanciamiento = publicado
+                var anterior = try XCTUnwrap(antes[id])
+                sinFinanciamiento.financiamiento = nil
+                anterior.financiamiento = nil
+                XCTAssertEqual(sinFinanciamiento, anterior, "Solo cambia el financiamiento: \(id)")
+            } else {
+                XCTAssertEqual(publicado, antes[id], "Motos, bicis y artículos de contado intactos: \(id)")
+            }
+        }
+        // Published values are never recalculated afterwards (old formula included).
+        XCTAssertTrue(s.diferencia.vacia)
+        let registros = s.estado.historial.count
+        for p in s.productos { try await s.guardar(p) }
+        XCTAssertEqual(s.estado.historial.count, registros, "Guardar sin cambios no escribe ni recalcula")
+        await s.cargar()
+        XCTAssertTrue(s.diferencia.vacia)
+    }
+
+    func testDeshacerCambiosNoPublicados() async throws {
+        let s = try await storeComoProduccion()
+        let antes = s.estado.publicados
+        try await s.aplicarFormulas(s.actualizacionFormulas.map(\.id))
+        XCTAssertEqual(s.formulasSinPublicar.count, 30)
+        let deshechos = try await s.deshacerFormulasSinPublicar()
+        XCTAssertEqual(deshechos, 30)
+        XCTAssertTrue(s.diferencia.vacia, "Los borradores vuelven a lo publicado")
+        XCTAssertTrue(s.formulasSinPublicar.isEmpty)
+        XCTAssertTrue(s.retirosNoIntencionales.isEmpty)
+        XCTAssertEqual(s.estado.publicados, antes)
+        XCTAssertEqual(s.actualizacionFormulas.count, 30, "Se puede volver a preparar la actualización")
+    }
+
+    /// Changing the cash price (offers included) recalculates; anything else keeps the quote.
+    func testRecalculoAlCambiarPrecioUOferta() async throws {
+        let s = try await storeComoProduccion()
+        ReglasPublicadas.admiteFormulaEscalonada = true
+
+        var a07 = try XCTUnwrap(s.producto("cel-samsung-galaxy-a07-128-gb"))
+        XCTAssertTrue(CalculoComercial.debeRecalcular({ var x = a07; x.precioContado = 3199; return x }(), anterior: a07))
+        a07.precioContado = 3199
+        a07.oferta = Oferta(activa: true, precioAnterior: 3499)
+        try await s.guardar(a07)
+        XCTAssertEqual(CalculoComercial.financiamiento(try XCTUnwrap(s.producto(a07.id))),
+                       Financiamiento(semanas: 52, enganche: 256, pagoSemanal: 189, calculado: true))
+        XCTAssertEqual(s.estado.historial.last?.cambios.map(\.campo), ["Precio de contado", "Semanas", "Enganche", "Pago semanal"])
+
+        // Availability or visibility changes do not migrate a cell phone silently.
+        try await s.cambiarDisponibilidad("cel-honor-x6e-128-gb", a: .pocasPiezas)
+        XCTAssertEqual(CalculoComercial.financiamiento(try XCTUnwrap(s.producto("cel-honor-x6e-128-gb")))?.pagoSemanal, 262)
+        try await s.alternarOferta("cel-apple-iphone-15-128-gb")
+        XCTAssertEqual(CalculoComercial.financiamiento(try XCTUnwrap(s.producto("cel-apple-iphone-15-128-gb")))?.pagoSemanal, 530,
+                       "Apagar la oferta sin cambiar el contado no recalcula")
+
+        var tablet = try XCTUnwrap(s.producto("tab-tcl-11-fe"))
+        tablet.precioContado = 8001
+        try await s.guardar(tablet)
+        XCTAssertEqual(CalculoComercial.financiamiento(try XCTUnwrap(s.producto(tablet.id))),
+                       Financiamiento(semanas: 52, enganche: 640, pagoSemanal: 436, calculado: false))
+
+        var tv = try XCTUnwrap(s.producto("pan-hisense-65a6nv"))
+        tv.precioContado = 8000
+        try await s.guardar(tv)
+        XCTAssertEqual(CalculoComercial.financiamiento(try XCTUnwrap(s.producto(tv.id))),
+                       Financiamiento(semanas: 52, enganche: 640, pagoSemanal: 473, calculado: false), "Pantallas pasan a 52 semanas")
+
+        var moto = try XCTUnwrap(s.producto("mot-bds-thunder-190"))
+        let cotizacionMoto = CalculoComercial.financiamiento(moto)
+        moto.precioContado = 22999
+        try await s.guardar(moto)
+        XCTAssertEqual(CalculoComercial.financiamiento(try XCTUnwrap(s.producto(moto.id))), cotizacionMoto, "Motos sin cambio de fórmula")
+        XCTAssertEqual(cotizacionMoto?.semanas, 125)
+
+        try await s.publicar()
+        XCTAssertEqual(s.estado.publicados.count, 45)
+        XCTAssertEqual(s.estado.publicados[tv.id]?.financiamiento?.semanas, 52)
+    }
+
+    /// Packages with the previous or the current formula are accepted; any other value is not.
+    func testImportadorAceptaAmbasFormulas() {
+        func archivo(_ pago: Int) -> Data {
+            Data(#"""
+            {"meta":{"esquema":1,"version":1,"publicado":0,"totalProductos":1},"productos":{
+              "cel-x":{"id":"cel-x","categoria":"celulares","marca":"Samsung","modelo":"A07","nombre":"Samsung A07","descripcion":"","precioContado":3399,
+                       "financiamiento":{"semanas":52,"enganche":272,"pagoSemanal":\#(pago),"calculado":true},"disponibilidad":"disponible","imagenURL":"","orden":1}
+            }}
+            """#.utf8)
+        }
+        let nueva = ImportadorCatalogo.convertir(catalogo: archivo(201), cotizaciones: nil, origen: "prueba")
+        XCTAssertEqual(nueva.errores, [])
+        XCTAssertEqual(nueva.productos.first?.pagoSemanalManual, 201)
+        let previa = ImportadorCatalogo.convertir(catalogo: archivo(159), cotizaciones: nil, origen: "prueba")
+        XCTAssertEqual(previa.errores, [])
+        XCTAssertNil(previa.productos.first?.pagoSemanalManual, "Se conserva como antes de la actualización")
+        XCTAssertEqual(previa.productos.first.flatMap(CalculoComercial.financiamiento)?.pagoSemanal, 159)
+        XCTAssertFalse(ImportadorCatalogo.convertir(catalogo: archivo(200), cotizaciones: nil, origen: "prueba").errores.isEmpty)
     }
 }

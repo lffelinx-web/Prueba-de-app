@@ -167,21 +167,19 @@ enum ImportadorCatalogo {
             }
         }
 
-        if pub.categoria.calculoAutomatico {
-            if cotizacion != nil {
-                paquete.errores.append("\(clave): un celular no lleva cotización manual.")
-                return nil
-            }
-            let esperado = CalculoComercial.financiamiento(p)
-            guard let f = pub.financiamiento, f == esperado else {
+        if p.formulaEstricta {
+            // Cell phones and tablets: the file must follow the current formula or the previous
+            // one (packages prepared before the update). The quote is kept exactly as received.
+            let nueva = CalculoComercial.formula(p)
+            let previa = CalculoComercial.formulaAnterior(p)
+            guard cotizacion == nil, let f = pub.financiamiento, f == nueva || f == previa else {
                 paquete.errores.append("\(clave): el financiamiento no coincide con la fórmula de 52 semanas.")
                 return nil
             }
-        } else if p.esTablet {
-            CalculoComercial.aplicarFormulaTablet(&p)
-            guard cotizacion == nil, let f = pub.financiamiento, f == CalculoComercial.financiamiento(p) else {
-                paquete.errores.append("\(clave): el financiamiento de la tablet no coincide con la fórmula de 52 semanas.")
-                return nil
+            if f == nueva || p.esTablet {
+                p.semanasManual = f.semanas
+                p.engancheManual = f.enganche
+                p.pagoSemanalManual = f.pagoSemanal
             }
         } else if let f = pub.financiamiento {
             guard !f.calculado, cotizacion == nil else {
@@ -205,7 +203,7 @@ enum ImportadorCatalogo {
         var nota = "Importado de \(origen). Disponibilidad provisional: confirmar existencias y visibilidad antes de publicar."
         if p.plazoPendiente { nota += " Plazo pendiente de confirmar (enganche y pago semanal tomados del sitio)." }
         if p.esTablet { nota += " Tablet: cotización a 52 semanas con la fórmula de celulares; revisarla antes de publicar." }
-        if p.soloContado && !p.categoria.calculoAutomatico { nota += " Solo de contado: sin enganche, pago semanal ni cotización pendiente." }
+        if p.soloContado { nota += " Solo de contado: sin enganche, pago semanal ni cotización pendiente." }
         p.notasInternas = nota
 
         let errores = ValidacionComercial.errores(p)
@@ -225,6 +223,12 @@ enum ImportadorCatalogo {
             z.confirmado = nil
             z.visible = true
             z.actualizado = 0
+            // Compare the quote that would be published, not how it is stored (a cell phone
+            // saved before the formula update has no stored quote but publishes the same values).
+            let f = CalculoComercial.financiamiento(p)
+            z.semanasManual = f?.semanas
+            z.engancheManual = f?.enganche
+            z.pagoSemanalManual = f?.pagoSemanal
             return z
         }
         return comercial(a) == comercial(b)

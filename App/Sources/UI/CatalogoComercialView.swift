@@ -30,6 +30,8 @@ private struct ContenidoCatalogoComercial: View {
     @State private var viendoPublicacion = false
     @State private var importando: RecursosCatalogoReal.Lote?
     @AppStorage(ReglasPublicadas.claveTablets) private var reglasAdmitenTablets = false
+    @AppStorage(ReglasPublicadas.claveFormulaEscalonada) private var reglasAdmitenFormula = false
+    @State private var actualizandoFormulas = false
     @State private var soloPendientes = false
     @State private var confirmacion: Confirmacion?
 
@@ -163,6 +165,9 @@ private struct ContenidoCatalogoComercial: View {
                             Button(lote.titulo) { importando = lote }
                         }
                     } label: { Label("Importar…", systemImage: "square.and.arrow.down") }
+                    Button { actualizandoFormulas = true } label: {
+                        Label("Actualizar fórmulas…", systemImage: "function")
+                    }
                     NavigationLink { HistorialCatalogoView(catalogo: catalogo) } label: {
                         Label("Historial de cambios", systemImage: "clock.arrow.circlepath")
                     }
@@ -183,6 +188,17 @@ private struct ContenidoCatalogoComercial: View {
                         }
                     })) {
                         Label("Las reglas ya admiten tablets", systemImage: "lock.open")
+                    }
+                    Toggle(isOn: Binding(get: { reglasAdmitenFormula }, set: { valor in
+                        if valor {
+                            confirmacion = Confirmacion(titulo: "Fórmula nueva en celulares", mensaje: "Actívalo solo si las reglas de Firebase que aceptan la fórmula escalonada (0.0591 / 0.0545) en celulares ya están publicadas. Si no lo están, Firebase rechazará la publicación completa y no se escribirá nada.", boton: "Ya están publicadas") {
+                                reglasAdmitenFormula = true
+                            }
+                        } else {
+                            reglasAdmitenFormula = false
+                        }
+                    })) {
+                        Label("Las reglas ya admiten la fórmula nueva", systemImage: "lock.open")
                     }
                     if catalogo.fuente.esLocal {
                         Divider()
@@ -229,6 +245,9 @@ private struct ContenidoCatalogoComercial: View {
         }
         .sheet(isPresented: $viendoPublicacion) {
             PublicacionCatalogoView(catalogo: catalogo).capaDeEstado()
+        }
+        .sheet(isPresented: $actualizandoFormulas) {
+            ActualizacionFormulasView(catalogo: catalogo).capaDeEstado()
         }
         .sheet(item: $importando) { lote in
             ImportacionCatalogoView(catalogo: catalogo, lote: lote).capaDeEstado()
@@ -331,9 +350,10 @@ struct FilaProductoComercial: View {
                     pastilla(producto.disponibilidad.nombre, Self.color(producto.disponibilidad))
                     estado
                 }
-                if producto.porConfirmar || producto.plazoPendiente || producto.esTablet || producto.soloContado {
+                if producto.porConfirmar || producto.plazoPendiente || producto.esTablet || producto.soloContado || CalculoComercial.formulaDesactualizada(producto) {
                     HStack(spacing: 6) {
                         if producto.esTablet { pastilla("Tablet · 52 semanas", Tema.info) }
+                        if CalculoComercial.formulaDesactualizada(producto) { pastilla("Fórmula anterior", Tema.advertencia) }
                         if producto.soloContado { pastilla("Solo contado", Tema.apagado) }
                         if producto.porConfirmar { pastilla("Por confirmar", Tema.advertencia) }
                         if producto.plazoPendiente { pastilla("Plazo pendiente", Tema.advertencia) }
@@ -408,15 +428,25 @@ private struct EditorProductoComercial: View {
         return limpio.isEmpty ? nil : Int(limpio)
     }
 
+    private static func cambio(_ antes: String?, _ ahora: String) -> String {
+        guard let antes, antes != ahora else { return ahora }
+        return "\(antes) → \(ahora)"
+    }
+
     /// The draft with the text fields applied.
     private var armado: ProductoComercial {
         var x = p
         x.precioContado = Self.entero(precio) ?? 0
         x.oferta.precioAnterior = Self.entero(precioAnterior)
-        x.semanasManual = Self.entero(semanas)
-        x.engancheManual = Self.entero(enganche)
-        x.pagoSemanalManual = Self.entero(pago)
-        CalculoComercial.aplicarFormulaTablet(&x)
+        if x.formulaAutomatica {
+            // Formula products keep their stored quote unless the price changes; the new values
+            // are shown (old → new) before saving, and saving recalculates the same way.
+            if CalculoComercial.debeRecalcular(x, anterior: p.id.isEmpty ? nil : p) { CalculoComercial.aplicarFormula(&x) }
+        } else {
+            x.semanasManual = Self.entero(semanas)
+            x.engancheManual = Self.entero(enganche)
+            x.pagoSemanalManual = Self.entero(pago)
+        }
         return x
     }
 
@@ -508,9 +538,18 @@ private struct EditorProductoComercial: View {
                 Section {
                     if actual.formulaAutomatica {
                         if let f = CalculoComercial.financiamiento(actual) {
-                            LabeledContent("Plazo", value: "\(f.semanas) semanas")
-                            LabeledContent("Enganche", value: Comparacion.pesos(f.enganche))
-                            LabeledContent("Pago semanal", value: Comparacion.pesos(f.pagoSemanal))
+                            let antes = p.id.isEmpty ? nil : CalculoComercial.financiamiento(p)
+                            if let antes, antes != f {
+                                Label("Nuevo cálculo por cambio de precio. Revisa los valores antes de guardar.", systemImage: "arrow.triangle.2.circlepath")
+                                    .font(Tipo.detalle).foregroundStyle(Tema.info)
+                            }
+                            LabeledContent("Plazo", value: Self.cambio(antes.map { "\($0.semanas) semanas" }, "\(f.semanas) semanas"))
+                            LabeledContent("Enganche", value: Self.cambio(antes.map { Comparacion.pesos($0.enganche) }, Comparacion.pesos(f.enganche)))
+                            LabeledContent("Pago semanal", value: Self.cambio(antes.map { Comparacion.pesos($0.pagoSemanal) }, Comparacion.pesos(f.pagoSemanal)))
+                            if CalculoComercial.formulaDesactualizada(actual) {
+                                Text("Cotización con la fórmula anterior. Se actualiza al cambiar el precio o con «Actualizar fórmulas».")
+                                    .font(Tipo.detalle).foregroundStyle(Tema.advertencia)
+                            }
                         } else {
                             Text("Captura el precio de contado.").foregroundStyle(Tema.apagado)
                         }
@@ -526,10 +565,8 @@ private struct EditorProductoComercial: View {
                 } header: {
                     Text("Financiamiento")
                 } footer: {
-                    Text(actual.esTablet
-                         ? "Tablet a 52 semanas con la fórmula de celulares: enganche = contado × 0.08 y pago semanal = contado × 0.046875, redondeados al peso. Se recalcula al cambiar el precio y se publica como financiamiento manual (compatible con el esquema v1)."
-                         : p.categoria.calculoAutomatico
-                         ? "Celulares e iPhone a 52 semanas: enganche = contado × 0.08 y pago semanal = contado × 0.046875, redondeados al peso."
+                    Text(actual.formulaAutomatica
+                         ? "52 semanas sobre el precio de contado vigente: enganche = contado × 0.08; pago semanal = contado × 0.0591 hasta $8,000 o × 0.0545 arriba de $8,000, redondeados al peso. Se recalcula al cambiar el precio; publicar no recalcula."
                          : "Captura los tres datos, o déjalos vacíos para vender solo de contado. Mientras falten las semanas no se publica el financiamiento.")
                 }
                 .seccionTema()
@@ -653,12 +690,89 @@ struct TarjetaProductoPublico: View {
                 }
             }
             if let f = producto.financiamiento {
-                Text("Enganche \(Comparacion.pesos(f.enganche)) + \(f.semanas) pagos de \(Comparacion.pesos(f.pagoSemanal))")
+                // The public card does not show the term for cell phones and tablets; TVs keep it.
+                Text(producto.muestraPlazo
+                     ? "Enganche \(Comparacion.pesos(f.enganche)) + \(f.semanas) pagos de \(Comparacion.pesos(f.pagoSemanal))"
+                     : "Enganche \(Comparacion.pesos(f.enganche)) · \(Comparacion.pesos(f.pagoSemanal)) semanales")
                     .font(.system(size: 13, weight: .semibold)).foregroundStyle(Tema.acento)
             }
             if producto.disponibilidad != .disponible {
                 Text(producto.disponibilidad.nombre).font(Tipo.etiqueta).foregroundStyle(FilaProductoComercial.color(producto.disponibilidad))
             }
+        }
+    }
+}
+
+// MARK: - Formula update
+
+/// Incremental formula update: lists old → new values, writes drafts only after confirmation
+/// and never publishes. Also undoes formula changes that were not published yet.
+private struct ActualizacionFormulasView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: Store
+    @ObservedObject var catalogo: CatalogoComercialStore
+    @State private var confirmacion: Confirmacion?
+
+    var body: some View {
+        let cambios = catalogo.actualizacionFormulas
+        let sinPublicar = catalogo.formulasSinPublicar
+        NavigationStack {
+            List {
+                Section {
+                    Text("Celulares, tablets y pantallas a 52 semanas: enganche = contado × 0.08; pago semanal = contado × 0.0591 hasta $8,000 o × 0.0545 arriba de $8,000, redondeados al peso. Solo se guardan borradores; publicar sigue siendo un paso aparte.")
+                        .font(Tipo.detalle).foregroundStyle(Tema.apagado)
+                }
+                if cambios.isEmpty {
+                    Section { Text("Todos los borradores ya usan la fórmula vigente.").foregroundStyle(Tema.apagado) }
+                } else {
+                    Section {
+                        ForEach(cambios) { c in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(c.producto.nombreCompleto).font(Tipo.nombre).foregroundStyle(Tema.texto)
+                                Text("Contado \(Comparacion.pesos(c.producto.precioContado))").font(Tipo.detalle).foregroundStyle(Tema.apagado)
+                                Text(Self.texto(c.antes) + "  →  " + Self.texto(c.despues))
+                                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Tema.acento)
+                            }
+                        }
+                    } header: {
+                        Text("\(cambios.count) producto\(cambios.count == 1 ? "" : "s") por actualizar")
+                    }
+                }
+                if !sinPublicar.isEmpty {
+                    Section {
+                        Button(role: .destructive) {
+                            confirmacion = Confirmacion(titulo: "Deshacer cambios no publicados", mensaje: "Se vuelven a poner en \(sinPublicar.count) borrador(es) los valores que hoy están publicados en la web.", boton: "Deshacer", destructivo: true) {
+                                accion { try await catalogo.deshacerFormulasSinPublicar() }
+                            }
+                        } label: { Label("Deshacer fórmulas no publicadas (\(sinPublicar.count))", systemImage: "arrow.uturn.backward") }
+                    }
+                }
+            }
+            .navigationTitle("Actualizar fórmulas")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Actualizar") {
+                        confirmacion = Confirmacion(titulo: "Actualizar \(cambios.count) borrador(es)", mensaje: "Se guardan los valores nuevos en los borradores con registro en el historial. No se publica nada hasta que revises y publiques el catálogo.", boton: "Actualizar") {
+                            accion { try await catalogo.aplicarFormulas(cambios.map(\.id)) }
+                        }
+                    }
+                    .disabled(cambios.isEmpty)
+                }
+            }
+            .confirmacion($confirmacion)
+        }
+    }
+
+    private static func texto(_ f: Financiamiento?) -> String {
+        guard let f else { return "Sin financiamiento" }
+        return "\(Comparacion.pesos(f.enganche)) + \(f.semanas) × \(Comparacion.pesos(f.pagoSemanal))"
+    }
+
+    private func accion(_ trabajo: @escaping () async throws -> Void) {
+        Task {
+            do { try await trabajo() } catch { store.avisar(CatalogoComercialStore.mensaje(error), advertencia: true) }
         }
     }
 }

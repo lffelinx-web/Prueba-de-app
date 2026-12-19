@@ -253,7 +253,10 @@ final class CatalogoComercialStore: ObservableObject {
             let tablets = ReglasPublicadas.admiteTablets
                 ? " Si activaste «Las reglas ya admiten tablets», confirma que esas reglas ya estén publicadas o desactívalo."
                 : ""
-            return "Firebase rechazó la operación. Revisa que las reglas del catálogo comercial estén publicadas y que tu usuario sea administrador activo." + tablets
+            let formula = ReglasPublicadas.admiteFormulaEscalonada
+                ? " Si activaste «Las reglas ya admiten la fórmula nueva», confirma que esas reglas ya estén publicadas o desactívalo."
+                : ""
+            return "Firebase rechazó la operación. Revisa que las reglas del catálogo comercial estén publicadas y que tu usuario sea administrador activo." + tablets + formula
         }
         return texto
     }
@@ -349,13 +352,12 @@ final class CatalogoComercialStore: ObservableObject {
         p.marca = p.marca.trimmingCharacters(in: .whitespaces)
         p.modelo = p.modelo.trimmingCharacters(in: .whitespaces)
         if !p.oferta.activa && p.oferta.precioAnterior == nil { p.oferta = Oferta() }
-        if p.categoria.calculoAutomatico {
-            p.semanasManual = nil
-            p.engancheManual = nil
-            p.pagoSemanalManual = nil
+        // Cell phones, tablets and TVs follow the price: a new product or a change of the cash
+        // price (offers included) recalculates the quote with the current formula. Anything else
+        // keeps the stored quote, so nothing is silently migrated.
+        if CalculoComercial.debeRecalcular(p, anterior: p.id.isEmpty ? nil : estado.borradores[p.id]) {
+            CalculoComercial.aplicarFormula(&p)
         }
-        // A tablet follows the price: any change of the cash price recalculates its quote.
-        CalculoComercial.aplicarFormulaTablet(&p)
         if p.id.isEmpty {
             p.id = IdComercial.nuevo(categoria: p.categoria, marca: p.marca, modelo: p.modelo, existentes: Set(estado.borradores.keys))
         }
@@ -460,7 +462,10 @@ final class CatalogoComercialStore: ObservableObject {
         let n = lista.count
         let nombres = lista.map(\.nombreCompleto).joined(separator: ", ")
         var texto = "Publicación bloqueada: retiraría de la web \(n) producto\(n == 1 ? "" : "s") que sigue\(n == 1 ? "" : "n") visible\(n == 1 ? "" : "s") (\(nombres))."
-        if lista.contains(where: { ReglasPublicadas.bloqueo($0) != nil }) {
+        if lista.contains(where: { ReglasPublicadas.bloqueoFormula($0) != nil }) {
+            texto += " Hay celulares con la fórmula nueva y las reglas vigentes solo aceptan la anterior: publica primero las reglas autorizadas y activa «Las reglas ya admiten la fórmula nueva», o deshaz los cambios de fórmula no publicados."
+        }
+        if lista.contains(where: { ReglasPublicadas.bloqueo($0) != nil && ReglasPublicadas.bloqueoFormula($0) == nil }) {
             texto += " El catálogo web ya tiene tablets publicadas: activa «Las reglas ya admiten tablets» en este dispositivo."
         }
         if lista.contains(where: { !ValidacionComercial.errores($0).isEmpty }) {
@@ -478,6 +483,65 @@ final class CatalogoComercialStore: ObservableObject {
         }
     }
     var plazosPendientes: [ProductoComercial] { productos.filter(\.plazoPendiente) }
+
+    // MARK: Formula update
+
+    struct CambioFormula: Identifiable, Equatable {
+        var id: String { producto.id }
+        let producto: ProductoComercial
+        let antes: Financiamiento?
+        let despues: Financiamiento
+    }
+
+    /// Cell phones, tablets and TVs whose stored quote differs from the current formula, with
+    /// the old and new values. Nothing is changed until `aplicarFormulas` is confirmed.
+    var actualizacionFormulas: [CambioFormula] {
+        productos.compactMap { p in
+            guard CalculoComercial.formulaDesactualizada(p), let nueva = CalculoComercial.formula(p) else { return nil }
+            return CambioFormula(producto: p, antes: CalculoComercial.financiamiento(p), despues: nueva)
+        }
+    }
+
+    /// Writes the current formula into the selected drafts (with history). Never publishes.
+    @discardableResult
+    func aplicarFormulas(_ ids: [String]) async throws -> Int {
+        guard autorizado() else { throw ErrorAdmin("Solo administradores.") }
+        var n = 0
+        for id in ids {
+            guard var p = estado.borradores[id], CalculoComercial.formulaDesactualizada(p) else { continue }
+            CalculoComercial.aplicarFormula(&p)
+            try await guardar(p)
+            n += 1
+        }
+        return n
+    }
+
+    /// Drafts whose quote differs from the published one while the cash price is the same:
+    /// a formula update that has not been published yet.
+    var formulasSinPublicar: [CambioFormula] {
+        productos.compactMap { p in
+            guard p.formulaAutomatica, let pub = estado.publicados[p.id], pub.precioContado == p.precioContado,
+                  let publicada = pub.financiamiento, let actual = CalculoComercial.financiamiento(p), actual != publicada else { return nil }
+            return CambioFormula(producto: p, antes: actual, despues: publicada)
+        }
+    }
+
+    /// Puts back the published quote in drafts changed by a formula update that was not
+    /// published yet (same cash price). Writes drafts with history; never publishes.
+    @discardableResult
+    func deshacerFormulasSinPublicar() async throws -> Int {
+        guard autorizado() else { throw ErrorAdmin("Solo administradores.") }
+        var n = 0
+        for cambio in formulasSinPublicar {
+            var p = cambio.producto
+            p.semanasManual = cambio.despues.semanas
+            p.engancheManual = cambio.despues.enganche
+            p.pagoSemanalManual = cambio.despues.pagoSemanal
+            try await guardar(p)
+            n += 1
+        }
+        return n
+    }
 
     /// Marks products as checked (stock and visibility), one history entry each.
     func confirmar(_ ids: [String]) async throws {
