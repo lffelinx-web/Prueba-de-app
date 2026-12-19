@@ -933,6 +933,75 @@ final class AltaCatorceArticulosTests: XCTestCase {
         XCTAssertEqual(s.filtrar(categoria: .otros, marca: nil, busqueda: "solo contado").count, 11)
     }
 
+    /// With the 45 on the web, a device with the tablets switch off (or data edited by an older
+    /// version) must not withdraw the tablets by accident: the publication is blocked.
+    func testNoSeRetiranTabletsPorAccidente() async throws {
+        defer { ReglasPublicadas.admiteTablets = false }
+        let fuente = FuenteLocalCatalogo(archivo: nil)
+        var t = 5000.0
+        let s = CatalogoComercialStore(fuente: fuente, autorizado: { true }, autor: { ("uid1", "Admin") }, reloj: { t += 1; return t })
+        await s.cargar()
+        try await s.importar(s.planImportacion(RecursosCatalogoReal.paquete()), reemplazarConflictos: false)
+        try await s.importar(s.planImportacion(paquete), reemplazarConflictos: false)
+        try await s.confirmar(s.porConfirmar.map(\.id))
+        ReglasPublicadas.admiteTablets = true
+        try await s.publicar()
+        XCTAssertEqual(s.estado.publicados.count, 45)
+        XCTAssertEqual(s.estado.publicados["tab-tcl-11-fe"]?.financiamiento, Financiamiento(semanas: 52, enganche: 416, pagoSemanal: 244, calculado: false))
+        let version = try XCTUnwrap(s.estado.meta?.version)
+
+        // Another device, switch off, publishes a normal price change.
+        ReglasPublicadas.admiteTablets = false
+        var rca = try XCTUnwrap(s.producto("otr-rca-rc-1025"))
+        rca.precioContado = 579
+        try await s.guardar(rca)
+        XCTAssertEqual(Set(s.retirosNoIntencionales.map(\.id)), Set(Self.tablets.keys))
+        XCTAssertTrue(s.bloqueadosPorReglas.isEmpty, "Ya publicadas: no se tratan como altas retenidas")
+        XCTAssertEqual(s.estadoWeb(try XCTUnwrap(s.producto("tab-tcl-11-fe"))), .retiroBloqueado("Requiere reglas"))
+        let historial = s.estado.historial.count
+        do {
+            try await s.publicar()
+            XCTFail("La publicación incompleta debe bloquearse")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("Publicación bloqueada"), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("Las reglas ya admiten tablets"), error.localizedDescription)
+        }
+        XCTAssertEqual(s.estado.publicados.count, 45, "Nada cambió en la web")
+        XCTAssertEqual(s.estado.meta?.version, version)
+        XCTAssertEqual(s.estado.historial.count, historial, "Sin registro de publicación")
+
+        // Withdrawing a tablet on purpose still works (with the switch on).
+        var oculta = try XCTUnwrap(s.producto("tab-tcl-10-gen4"))
+        oculta.visible = false
+        try await s.guardar(oculta)
+        XCTAssertEqual(s.retirosNoIntencionales.count, 2, "La oculta ya no cuenta; las otras dos siguen bloqueando")
+        ReglasPublicadas.admiteTablets = true
+        XCTAssertTrue(s.retirosNoIntencionales.isEmpty)
+        XCTAssertEqual(s.diferencia.bajas.map(\.id), ["tab-tcl-10-gen4"])
+        try await s.publicar()
+        XCTAssertEqual(s.estado.publicados.count, 44)
+        XCTAssertEqual(s.estado.publicados["otr-rca-rc-1025"]?.precioContado, 579)
+
+        // A tablet whose quote was edited by an older version (no recalculation) is not withdrawn either.
+        var vieja = try XCTUnwrap(s.producto("tab-tcl-11-fe"))
+        vieja.precioContado = 4999
+        let entrada = EntradaHistorial(id: "old-1", ts: t, accion: .edicion, productoId: vieja.id, producto: vieja.nombreCompleto,
+                                       autorUid: "uid2", autorNombre: "Versión anterior", cambios: [])
+        try await fuente.guardar(vieja, historial: entrada)
+        await s.cargar()
+        XCTAssertEqual(s.retirosNoIntencionales.map(\.id), ["tab-tcl-11-fe"])
+        XCTAssertEqual(s.estadoWeb(try XCTUnwrap(s.producto("tab-tcl-11-fe"))), .retiroBloqueado("Datos incompletos"))
+        do {
+            try await s.publicar()
+            XCTFail("Bloqueada por datos de una versión anterior")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("incompletos"), error.localizedDescription)
+        }
+        try await s.guardar(try XCTUnwrap(s.producto("tab-tcl-11-fe")))
+        XCTAssertEqual(s.producto("tab-tcl-11-fe")?.engancheManual, 400, "Guardar en esta versión recalcula")
+        XCTAssertTrue(s.retirosNoIntencionales.isEmpty)
+    }
+
     func testSoloAdministradores() async throws {
         let s = CatalogoComercialStore(fuente: FuenteLocalCatalogo(archivo: nil), autorizado: { false },
                                        autor: { ("asesor", "Asesor") }, reloj: { 1 })

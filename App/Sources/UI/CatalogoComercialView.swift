@@ -360,6 +360,7 @@ struct FilaProductoComercial: View {
         case .nuevo: pastilla("Nuevo", Tema.acento)
         case .oculto(let razon): pastilla(razon, Tema.apagado)
         case .retirar(let razon): pastilla("\(razon) · se retirará", Tema.advertencia)
+        case .retiroBloqueado(let razon): pastilla("\(razon) · publicación bloqueada", Tema.peligro)
         }
     }
 
@@ -675,6 +676,7 @@ private struct PublicacionCatalogoView: View {
         let diferencia = catalogo.diferencia
         let porConfirmar = catalogo.porConfirmarPublicables
         let bloqueados = catalogo.bloqueadosPorReglas
+        let retiros = catalogo.retirosNoIntencionales
         let propuesto = catalogo.propuesto.values.sorted {
             if $0.categoria != $1.categoria {
                 return CategoriaComercial.allCases.firstIndex(of: $0.categoria)! < CategoriaComercial.allCases.firstIndex(of: $1.categoria)!
@@ -705,6 +707,14 @@ private struct PublicacionCatalogoView: View {
                                     do { try await catalogo.confirmar(porConfirmar.map(\.id)) } catch { store.avisar(error.localizedDescription, advertencia: true) }
                                 }
                         }
+                    }
+                    .seccionTema()
+                }
+
+                if !retiros.isEmpty {
+                    Section {
+                        Label(CatalogoComercialStore.avisoRetiros(retiros), systemImage: "exclamationmark.octagon.fill")
+                            .font(Tipo.detalle).foregroundStyle(Tema.peligro)
                     }
                     .seccionTema()
                 }
@@ -804,8 +814,8 @@ private struct PublicacionCatalogoView: View {
                             .background(Tema.acento, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .disabled(catalogo.trabajando || !porConfirmar.isEmpty)
-                    .opacity(porConfirmar.isEmpty ? 1 : 0.45)
+                    .disabled(catalogo.trabajando || !porConfirmar.isEmpty || !retiros.isEmpty)
+                    .opacity(porConfirmar.isEmpty && retiros.isEmpty ? 1 : 0.45)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
                 }

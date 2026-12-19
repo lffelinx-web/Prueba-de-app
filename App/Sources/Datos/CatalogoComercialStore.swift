@@ -314,6 +314,8 @@ final class CatalogoComercialStore: ObservableObject {
         case nuevo
         case oculto(String)
         case retirar(String)
+        /// On the web, still visible here, but this device cannot publish it: publishing is blocked.
+        case retiroBloqueado(String)
     }
 
     /// How a draft relates to what the web shows right now.
@@ -325,7 +327,8 @@ final class CatalogoComercialStore: ObservableObject {
             else if p.disponibilidad == .agotado && estado.ajustes.ocultarAgotados { razon = "Agotado, oculto" }
             else if !ValidacionComercial.errores(p).isEmpty { razon = "Datos incompletos" }
             else { razon = "Requiere reglas" }
-            return publicado == nil ? .oculto(razon) : .retirar(razon)
+            guard publicado != nil else { return .oculto(razon) }
+            return p.visible && !(p.disponibilidad == .agotado && estado.ajustes.ocultarAgotados) ? .retiroBloqueado(razon) : .retirar(razon)
         }
         guard let publicado else { return .nuevo }
         return publicado == nuevo ? .publicado : .pendiente
@@ -409,6 +412,8 @@ final class CatalogoComercialStore: ObservableObject {
         guard autorizado() else { throw ErrorAdmin("Solo administradores.") }
         let diferencia = diferencia
         guard !diferencia.vacia else { throw ErrorAdmin("No hay cambios por publicar.") }
+        let retiros = retirosNoIntencionales
+        guard retiros.isEmpty else { throw ErrorAdmin(Self.avisoRetiros(retiros)) }
         let pendientes = porConfirmarPublicables.count
         guard pendientes == 0 else {
             throw ErrorAdmin("Confirma existencias y visibilidad de \(pendientes) producto\(pendientes == 1 ? "" : "s") antes de publicar.")
@@ -438,11 +443,37 @@ final class CatalogoComercialStore: ObservableObject {
 
     var porConfirmar: [ProductoComercial] { productos.filter(\.porConfirmar) }
 
+    /// Products on the web whose draft is still visible (and not a hidden sold-out item) but
+    /// would drop out of the next publication anyway: held back by `ReglasPublicadas` (tablets
+    /// on a device with the switch off) or with data this version considers invalid (edited by
+    /// an older version). Publishing is blocked so they are never withdrawn by accident.
+    /// Deleting, hiding or marking a product sold out still withdraws it on purpose.
+    var retirosNoIntencionales: [ProductoComercial] {
+        productos.filter { p in
+            guard estado.publicados[p.id] != nil, p.visible else { return false }
+            if estado.ajustes.ocultarAgotados && p.disponibilidad == .agotado { return false }
+            return PublicacionComercial.publico(p, ajustes: estado.ajustes) == nil
+        }
+    }
+
+    static func avisoRetiros(_ lista: [ProductoComercial]) -> String {
+        let n = lista.count
+        let nombres = lista.map(\.nombreCompleto).joined(separator: ", ")
+        var texto = "Publicación bloqueada: retiraría de la web \(n) producto\(n == 1 ? "" : "s") que sigue\(n == 1 ? "" : "n") visible\(n == 1 ? "" : "s") (\(nombres))."
+        if lista.contains(where: { ReglasPublicadas.bloqueo($0) != nil }) {
+            texto += " El catálogo web ya tiene tablets publicadas: activa «Las reglas ya admiten tablets» en este dispositivo."
+        }
+        if lista.contains(where: { !ValidacionComercial.errores($0).isEmpty }) {
+            texto += " Corrige los datos marcados como incompletos."
+        }
+        return texto + " Para retirar un producto a propósito, ocúltalo, márcalo agotado o elimínalo."
+    }
+
     /// Visible, valid drafts that the published Firebase rules would reject (tablets with a
     /// `tab-` id). They are left out of the publication so the rest can still be published.
     var bloqueadosPorReglas: [ProductoComercial] {
         productos.filter { p in
-            guard p.visible, ValidacionComercial.errores(p).isEmpty, ReglasPublicadas.bloqueo(p) != nil else { return false }
+            guard estado.publicados[p.id] == nil, p.visible, ValidacionComercial.errores(p).isEmpty, ReglasPublicadas.bloqueo(p) != nil else { return false }
             return !(estado.ajustes.ocultarAgotados && p.disponibilidad == .agotado)
         }
     }

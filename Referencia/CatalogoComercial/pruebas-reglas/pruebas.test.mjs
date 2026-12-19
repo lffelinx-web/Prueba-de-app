@@ -486,13 +486,21 @@ describe(`alta de 14 artículos (reglas ${VARIANTE_TABLETS ? 'propuestas con tab
     if (VARIANTE_TABLETS) {
       await assertSucceeds(db('admin').ref().update(publicacion('admin', todos, 2)));
       assert.equal(Object.keys((await db(null).ref(`${PUB}/productos`).get()).val()).length, 45);
+      // An older app version republishes the tablets from their drafts (manual 52-week quote): accepted.
+      await assertSucceeds(db('admin').ref().update(publicacion('admin', structuredClone(todos), 3)), 'versión anterior');
+      // A publication without the tablets is a legitimate withdrawal for the rules, so the protection
+      // against withdrawing them by accident has to live in the app (retirosNoIntencionales).
+      const sinTablets = Object.fromEntries(Object.entries(todos).filter(([id]) => !id.startsWith('tab-')));
+      await assertSucceeds(db('admin').ref().update(publicacion('admin', sinTablets, 4)), 'retiro legítimo');
+      assert.equal(Object.keys((await db(null).ref(`${PUB}/productos`).get()).val()).length, 42);
+      await assertSucceeds(db('admin').ref().update(publicacion('admin', structuredClone(todos), 5)), 'volver a publicarlas');
       const enPantallas = { 'tab-x': { ...structuredClone(tablets['tab-tcl-11-fe']), id: 'tab-x', categoria: 'pantallas' } };
-      await assertFails(db('admin').ref().update(publicacion('admin', enPantallas, 3)), 'tab- fuera de otros');
+      await assertFails(db('admin').ref().update(publicacion('admin', enPantallas, 6)), 'tab- fuera de otros');
       const tabletComoCelular = { 'tab-y': { ...structuredClone(tablets['tab-tcl-11-fe']), id: 'tab-y', categoria: 'celulares' } };
-      await assertFails(db('admin').ref().update(publicacion('admin', tabletComoCelular, 3)), 'tab- como celular');
+      await assertFails(db('admin').ref().update(publicacion('admin', tabletComoCelular, 6)), 'tab- como celular');
       const mal = structuredClone(tablets);
       mal['tab-tcl-11-fe'].financiamiento.calculado = true;
-      await assertFails(db('admin').ref().update(publicacion('admin', mal, 3)), 'calculado:true solo en celulares');
+      await assertFails(db('admin').ref().update(publicacion('admin', mal, 6)), 'calculado:true solo en celulares');
     } else {
       await assertFails(db('admin').ref().update(publicacion('admin', todos, 2)));
       await assertFails(db('admin').ref().update(publicacion('admin', tablets, 2)));
