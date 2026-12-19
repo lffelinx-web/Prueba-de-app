@@ -296,7 +296,7 @@ final class CatalogoComercialStoreTests: XCTestCase {
                                          CambioCampo(campo: "Enganche", antes: "$272", despues: "$256"),
                                          CambioCampo(campo: "Pago semanal", antes: "$201", despues: "$189")])
         XCTAssertEqual(entrada.autorNombre, "Admin")
-        XCTAssertEqual(s.estadoWeb(editado), .pendiente)
+        XCTAssertEqual(s.estadoWeb(try XCTUnwrap(s.producto(guardado.id))), .pendiente)
 
         let antes = s.estado.historial.count
         try await s.guardar(s.producto(guardado.id)!)
@@ -1239,7 +1239,9 @@ final class FormulaEscalonadaTests: XCTestCase {
         XCTAssertTrue(s.estado.historial.suffix(30).allSatisfy { $0.accion == .edicion })
         XCTAssertEqual(s.estado.publicados, antes, "Actualizar no publica")
         XCTAssertEqual(s.estado.meta?.version, version)
-        XCTAssertEqual(s.diferencia.cambios.count, 30)
+        // Switch off: tablets and TVs are ready; the 23 cell phones are held back (blocked withdrawal).
+        XCTAssertEqual(Set(s.diferencia.cambios.map(\.id)), Set(Self.afectados.keys.filter { !$0.hasPrefix("cel-") }))
+        XCTAssertEqual(s.diferencia.bajas.count, 23)
         XCTAssertTrue(s.actualizacionFormulas.isEmpty)
         let repetidos = try await s.aplicarFormulas(lista.map(\.id))
         XCTAssertEqual(repetidos, 0, "Idempotente")
@@ -1257,6 +1259,8 @@ final class FormulaEscalonadaTests: XCTestCase {
 
         // Once the authorized rules are published and the switch is on, the atomic publication goes out.
         ReglasPublicadas.admiteFormulaEscalonada = true
+        XCTAssertEqual(s.diferencia.cambios.count, 30)
+        XCTAssertTrue(s.diferencia.bajas.isEmpty)
         try await s.publicar()
         XCTAssertEqual(s.estado.publicados.count, 45)
         XCTAssertEqual(s.estado.meta?.version, version + 1)
@@ -1319,6 +1323,7 @@ final class FormulaEscalonadaTests: XCTestCase {
                        "Apagar la oferta sin cambiar el contado no recalcula")
 
         var tablet = try XCTUnwrap(s.producto("tab-tcl-11-fe"))
+        tablet.oferta = Oferta()
         tablet.precioContado = 8001
         try await s.guardar(tablet)
         XCTAssertEqual(CalculoComercial.financiamiento(try XCTUnwrap(s.producto(tablet.id))),
