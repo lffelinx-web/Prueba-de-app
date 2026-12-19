@@ -73,6 +73,9 @@ CONSIDERACIONES TÉCNICAS PARA LA WEB
      financiamiento tal como llegan (enteros en pesos MXN; formatear con
      Intl.NumberFormat('es-MX')). Las reglas ya garantizan la fórmula de
      celulares y el redondeo del descuento.
+   - Celulares y tablets (otros con id "tab-"): mostrar enganche y pago
+     semanal, pero NO el plazo (financiamiento.semanas). Pantallas, motos y
+     bicis sí muestran el plazo que llega.
    - Orden: categoría (celulares, pantallas, motos, bicis, otros) y luego
      el campo "orden".
    - disponibilidad: "disponible" | "pocasPiezas" | "agotado".

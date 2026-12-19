@@ -1187,9 +1187,9 @@ final class FormulaEscalonadaTests: XCTestCase {
 
     // MARK: Store
 
-    private func store(_ fuente: FuenteLocalCatalogo = FuenteLocalCatalogo(archivo: nil)) -> CatalogoComercialStore {
+    private func store() -> CatalogoComercialStore {
         var t = 1000.0
-        return CatalogoComercialStore(fuente: fuente, autorizado: { true }, autor: { ("uid1", "Admin") }, reloj: { t += 1; return t })
+        return CatalogoComercialStore(fuente: FuenteLocalCatalogo(archivo: nil), autorizado: { true }, autor: { ("uid1", "Admin") }, reloj: { t += 1; return t })
     }
 
     /// The 45 products as published today (v8): pantallas at 26 weeks, motos at 125, bike at 52.
