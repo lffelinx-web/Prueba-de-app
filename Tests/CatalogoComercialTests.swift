@@ -174,20 +174,40 @@ final class PublicacionComercialTests: XCTestCase {
     }
 
     func testDiferencia() {
-        let a = ProductoComercial(id: "a", categoria: .celulares, marca: "Samsung", modelo: "A06", precioContado: 3399)
-        let b = ProductoComercial(id: "b", categoria: .bicis, marca: "Benotto", modelo: "R26", precioContado: 3899)
-        let c = ProductoComercial(id: "c", categoria: .otros, marca: "", modelo: "Bocina", precioContado: 899)
+        let a = ProductoComercial(id: "cel-a", categoria: .celulares, marca: "Samsung", modelo: "A06", precioContado: 3399)
+        let b = ProductoComercial(id: "bic-b", categoria: .bicis, marca: "Benotto", modelo: "R26", precioContado: 3899)
+        let c = ProductoComercial(id: "otr-c", categoria: .otros, marca: "", modelo: "Bocina", precioContado: 899)
         let publicado = PublicacionComercial.catalogo([a, b], ajustes: AjustesCatalogo())
         var a2 = a
         a2.precioContado = 3199
         let propuesto = PublicacionComercial.catalogo([a2, c], ajustes: AjustesCatalogo())
         let d = DiferenciaPublicacion.calcular(publicado: publicado, propuesto: propuesto)
-        XCTAssertEqual(d.altas.map(\.id), ["c"])
-        XCTAssertEqual(d.bajas.map(\.id), ["b"])
-        XCTAssertEqual(d.cambios.map(\.id), ["a"])
+        XCTAssertEqual(d.altas.map(\.id), ["otr-c"])
+        XCTAssertEqual(d.bajas.map(\.id), ["bic-b"])
+        XCTAssertEqual(d.cambios.map(\.id), ["cel-a"])
+        guard d.cambios.count == 1 else { return }
         XCTAssertTrue(d.cambios[0].campos.contains { $0.campo == "Precio de contado" && $0.antes == "$3,399" && $0.despues == "$3,199" })
         XCTAssertTrue(d.cambios[0].campos.contains { $0.campo == "Financiamiento" })
         XCTAssertTrue(DiferenciaPublicacion.calcular(publicado: propuesto, propuesto: propuesto).vacia)
+    }
+
+    /// The published rules require the category prefix; anything else stays as a draft
+    /// instead of making the whole atomic publication fail.
+    func testPrefijoQueExigenLasReglasVigentes() {
+        let sinPrefijo = ProductoComercial(id: "a", categoria: .celulares, marca: "Samsung", modelo: "A06", precioContado: 3399)
+        XCTAssertNotNil(ReglasPublicadas.bloqueo(sinPrefijo))
+        XCTAssertNil(PublicacionComercial.publico(sinPrefijo, ajustes: AjustesCatalogo()))
+        let tablet = ProductoComercial(id: "tab-x", categoria: .otros, marca: "TCL", modelo: "11 FE", precioContado: 5199,
+                                       semanasManual: 52, engancheManual: 416, pagoSemanalManual: 244)
+        XCTAssertEqual(ValidacionComercial.errores(tablet), [])
+        XCTAssertNotNil(ReglasPublicadas.bloqueo(tablet))
+        XCTAssertNil(PublicacionComercial.publico(tablet, ajustes: AjustesCatalogo()))
+        let tabEnPantallas = ProductoComercial(id: "tab-x", categoria: .pantallas, marca: "TCL", modelo: "11 FE", precioContado: 5199)
+        XCTAssertFalse(tabEnPantallas.esTablet, "tab- solo identifica tablets dentro de Otros artículos")
+        for c in CategoriaComercial.allCases {
+            let id = IdComercial.nuevo(categoria: c, marca: "Marca", modelo: "Modelo", existentes: [])
+            XCTAssertNil(ReglasPublicadas.bloqueo(ProductoComercial(id: id, categoria: c, marca: "Marca", modelo: "Modelo", precioContado: 100)), id)
+        }
     }
 
     func testIdsUnicosYSeguros() {
