@@ -404,9 +404,8 @@ describe('ejemplo para el catálogo web', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// Incremental addition of 14 products (Recursos/CatalogoComercialAlta14). With VARIANTE_TABLETS=1
-// the same suite runs against the *proposed* rules that also accept `tab-` ids in "otros".
-const VARIANTE_TABLETS = process.env.VARIANTE_TABLETS === '1';
+// Incremental addition of 14 products (Recursos/CatalogoComercialAlta14). The published rules
+// accept `tab-` ids in "otros" since Dec 2026.
 const alta14 = JSON.parse(readFileSync(new URL('../../../Recursos/CatalogoComercialAlta14/catalogo_14_articulos.json', import.meta.url)));
 /** What PublicacionComercial.publico writes: the name is always "marca modelo". */
 const comoApp = (p) => ({ ...structuredClone(p), nombre: p.marca ? `${p.marca} ${p.modelo}` : p.modelo });
@@ -414,7 +413,7 @@ const altasApp = Object.fromEntries(Object.entries(alta14.productos).map(([id, p
 const deContado = Object.fromEntries(Object.entries(altasApp).filter(([id]) => id.startsWith('otr-')));
 const tablets = Object.fromEntries(Object.entries(altasApp).filter(([id]) => id.startsWith('tab-')));
 
-describe(`alta de 14 artículos (reglas ${VARIANTE_TABLETS ? 'propuestas con tablets' : 'vigentes'})`, () => {
+describe('alta de 14 artículos (reglas vigentes con tablets)', () => {
   test('el archivo trae 11 de contado y 3 tablets con la fórmula de 52 semanas', () => {
     assert.equal(Object.keys(deContado).length, 11);
     assert.equal(Object.keys(tablets).length, 3);
@@ -479,11 +478,10 @@ describe(`alta de 14 artículos (reglas ${VARIANTE_TABLETS ? 'propuestas con tab
     await assertSucceeds(db('admin').ref().update(publicacion('admin', { 'otr-oster-bvstdcs51b-013': altasApp['otr-oster-bvstdcs51b-013'] }, 2)));
   });
 
-  test(VARIANTE_TABLETS ? 'con la propuesta, las tablets tab- se publican (45) y el prefijo sigue ligado a otros'
-                        : 'con las reglas vigentes, una tablet tab- hace fallar toda la publicación (por eso la app la retiene)', async () => {
+  test('las tablets tab- se publican (45) y el prefijo sigue ligado a otros', async () => {
     const todos = { ...structuredClone(catalogoReal.productos), ...altasApp };
     assert.equal(Object.keys(todos).length, 45);
-    if (VARIANTE_TABLETS) {
+    {
       await assertSucceeds(db('admin').ref().update(publicacion('admin', todos, 2)));
       assert.equal(Object.keys((await db(null).ref(`${PUB}/productos`).get()).val()).length, 45);
       // An older app version republishes the tablets from their drafts (manual 52-week quote): accepted.
@@ -501,13 +499,108 @@ describe(`alta de 14 artículos (reglas ${VARIANTE_TABLETS ? 'propuestas con tab
       const mal = structuredClone(tablets);
       mal['tab-tcl-11-fe'].financiamiento.calculado = true;
       await assertFails(db('admin').ref().update(publicacion('admin', mal, 6)), 'calculado:true solo en celulares');
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Tiered weekly formula (cell phones, tablets and TVs at 52 weeks). `npm test` runs it against the
+// published rules; `npm run test:formulas` against the proposal that also accepts the tiered
+// formula for cell phones (VARIANTE_FORMULAS=1). Not published anywhere.
+const VARIANTE_FORMULAS = process.env.VARIANTE_FORMULAS === '1';
+const enganche = (p) => Math.floor((p * 8 + 50) / 100);
+const semanal = (p) => Math.floor((p * (p <= 8000 ? 591 : 545) + 5000) / 10000);
+const semanalAnterior = (p) => Math.floor((p * 3 + 32) / 64);
+const usaFormula = (p) => p.categoria === 'celulares' || p.categoria === 'pantallas' || (p.categoria === 'otros' && p.id.startsWith('tab-'));
+/** What the app publishes after «Actualizar fórmulas». */
+const conFormulaNueva = (p) => usaFormula(p)
+  ? { ...structuredClone(p), financiamiento: { semanas: 52, enganche: enganche(p.precioContado), pagoSemanal: semanal(p.precioContado), calculado: p.categoria === 'celulares' } }
+  : structuredClone(p);
+const cuarentaYCinco = () => ({ ...structuredClone(catalogoReal.productos), ...structuredClone(altasApp) });
+const celularA = (precio, pago, eng = enganche(precio)) => ({
+  'cel-prueba': { id: 'cel-prueba', categoria: 'celulares', marca: 'Marca', modelo: 'Prueba', nombre: 'Marca Prueba', descripcion: '',
+    precioContado: precio, financiamiento: { semanas: 52, enganche: eng, pagoSemanal: pago, calculado: true },
+    disponibilidad: 'disponible', imagenURL: '', orden: 1 },
+});
+
+describe(`fórmula escalonada (${VARIANTE_FORMULAS ? 'reglas propuestas' : 'reglas vigentes'})`, () => {
+  test('ejemplos obligatorios y límite de $8,000 (misma aritmética entera que la app)', () => {
+    const ejemplos = [[3399, 272, 201], [4999, 400, 295], [9499, 760, 518], [11499, 920, 627], [8499, 680, 463], [14499, 1160, 790],
+      [7999, 640, 473], [10499, 840, 572], [11299, 904, 616], [4199, 336, 248], [5199, 416, 307], [4299, 344, 254],
+      [5999, 480, 355], [6999, 560, 414], [8999, 720, 490], [8000, 640, 473], [8001, 640, 436]];
+    for (const [p, e, w] of ejemplos) {
+      assert.equal(enganche(p), e, `enganche ${p}`);
+      assert.equal(semanal(p), w, `semanal ${p}`);
+    }
+  });
+
+  test('tablets y pantallas con la fórmula nueva (calculado:false) se publican con las reglas vigentes', async () => {
+    const todos = cuarentaYCinco();
+    for (const [id, p] of Object.entries(todos)) if (p.categoria !== 'celulares') todos[id] = conFormulaNueva(p);
+    assert.equal(todos['pan-hisense-43a60sv'].financiamiento.pagoSemanal, 254);
+    assert.equal(todos['tab-tcl-11-fe'].financiamiento.pagoSemanal, 307);
+    await assertSucceeds(db('admin').ref().update(publicacion('admin', todos, 2)));
+    assert.equal(Object.keys((await db(null).ref(`${PUB}/productos`).get()).val()).length, 45);
+  });
+
+  test(VARIANTE_FORMULAS ? 'los 45 con la fórmula nueva se publican de forma atómica'
+                         : 'un solo celular con la fórmula nueva hace fallar toda la publicación (la app la bloquea antes)', async () => {
+    const todos = Object.fromEntries(Object.entries(cuarentaYCinco()).map(([id, p]) => [id, conFormulaNueva(p)]));
+    assert.equal(todos['cel-samsung-galaxy-a07-128-gb'].financiamiento.pagoSemanal, 201);
+    if (VARIANTE_FORMULAS) {
+      await assertSucceeds(db('admin').ref().update(publicacion('admin', todos, 2)));
+      const leido = (await db(null).ref(PUB).get()).val();
+      assert.equal(Object.keys(leido.productos).length, 45);
+      assert.equal(leido.productos['cel-apple-iphone-15-128-gb'].financiamiento.pagoSemanal, 616);
+      assert.equal(leido.productos['mot-bds-thunder-190'].financiamiento, undefined, 'motos sin cambios');
     } else {
+      const soloUno = cuarentaYCinco();
+      soloUno['cel-samsung-galaxy-a07-128-gb'] = todos['cel-samsung-galaxy-a07-128-gb'];
+      await assertFails(db('admin').ref().update(publicacion('admin', soloUno, 2)));
       await assertFails(db('admin').ref().update(publicacion('admin', todos, 2)));
-      await assertFails(db('admin').ref().update(publicacion('admin', tablets, 2)));
       const snap = (await db(null).ref(PUB).get()).val();
       assert.equal(snap.meta.version, 1, 'nada cambió');
-      assert.equal(Object.keys(snap.productos).length, 1);
       assert.equal((await db('admin').ref(`${ADM}/publicaciones`).get()).numChildren(), 1, 'sin registro huérfano');
     }
+  });
+
+  test('la fórmula anterior sigue aceptándose (lo publicado hoy, la compilación anterior y la reversión)', async () => {
+    await assertSucceeds(db('admin').ref().update(publicacion('admin', cuarentaYCinco(), 2)));
+    await assertSucceeds(db('admin').ref().update(publicacion('admin', celularA(3399, semanalAnterior(3399)), 3)));
+  });
+
+  test('límites y valores incorrectos en celulares', async () => {
+    const aceptar = VARIANTE_FORMULAS ? assertSucceeds : assertFails;
+    let v = 2;
+    for (const [precio, pago] of [[7999, 473], [8000, 473], [8001, 436], [3399, 201], [14499, 790]]) {
+      await aceptar(db('admin').ref().update(publicacion('admin', celularA(precio, pago), v)), `${precio} → ${pago}`);
+      if (VARIANTE_FORMULAS) v++;
+    }
+    // Never accepted: the wrong factor on each side of $8,000, off-by-one amounts, other enganche or term.
+    const casos = [[8000, 436], [8001, 473], [7999, 436], [3399, 202], [3399, 200], [14499, 791]];
+    for (const [precio, pago] of casos) {
+      await assertFails(db('admin').ref().update(publicacion('admin', celularA(precio, pago), v)), `${precio} → ${pago}`);
+    }
+    await assertFails(db('admin').ref().update(publicacion('admin', celularA(3399, 201, 273), v)), 'enganche');
+    const a26 = celularA(3399, 201);
+    a26['cel-prueba'].financiamiento.semanas = 26;
+    await assertFails(db('admin').ref().update(publicacion('admin', a26, v)), '26 semanas');
+    const manual = celularA(3399, 201);
+    manual['cel-prueba'].financiamiento.calculado = false;
+    await assertFails(db('admin').ref().update(publicacion('admin', manual, v)), 'celular manual');
+  });
+
+  test('motos, bicis y artículos de contado conservan sus reglas', async () => {
+    const productos = {
+      'mot-x': { id: 'mot-x', categoria: 'motos', marca: 'BDS', modelo: 'Thunder', nombre: 'BDS Thunder', descripcion: '', precioContado: 23999,
+        financiamiento: { semanas: 125, enganche: 810, pagoSemanal: 463, calculado: false }, disponibilidad: 'disponible', imagenURL: '', orden: 1 },
+      'bic-x': { id: 'bic-x', categoria: 'bicis', marca: 'Kiwo', modelo: 'SH801', nombre: 'Kiwo SH801', descripcion: '', precioContado: 6999,
+        financiamiento: { semanas: 52, enganche: 800, pagoSemanal: 409, calculado: false }, disponibilidad: 'disponible', imagenURL: '', orden: 2 },
+      ...deContado,
+    };
+    await assertSucceeds(db('admin').ref().update(publicacion('admin', productos, 2)));
+    const malo = structuredClone(productos);
+    malo['mot-x'].financiamiento.calculado = true;
+    await assertFails(db('admin').ref().update(publicacion('admin', malo, 3)), 'calculado:true solo en celulares');
   });
 });

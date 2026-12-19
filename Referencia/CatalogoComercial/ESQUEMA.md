@@ -79,11 +79,16 @@ Un borrador entra al nodo público solo si cumple todo esto:
 
 Cada publicación reemplaza **todo** `productos` en una sola escritura atómica, junto con `meta`, `publicaciones` e `historial`. Un producto que deja de cumplir las condiciones o que se elimina desaparece de la web en esa misma publicación.
 
-### Fórmulas (solo celulares, incluido iPhone, 52 semanas)
+### Fórmulas (celulares, tablets y pantallas, 52 semanas)
 - Enganche = precio de contado × 0.08
-- Pago semanal = precio de contado × 0.046875
+- Pago semanal = precio de contado × 0.0591 si el contado es de $8,000 o menos; × 0.0545 si es mayor. No hay interpolación.
 
-Los dos se redondean al peso más cercano. La app hace el cálculo con enteros para evitar errores de punto flotante. En las demás categorías, los tres datos se capturan a mano o se dejan vacíos.
+Los dos se redondean al peso más cercano (medios hacia arriba), sobre el precio de contado vigente (el promocional si hay oferta). La app calcula con enteros para evitar errores de punto flotante. Tablets = categoría `otros` con id `tab-`.
+
+- Celulares: `calculado: true`. Las reglas publicadas hoy solo aceptan la fórmula anterior (× 0.046875); la propuesta de [`propuesta-formulas/`](propuesta-formulas/LEEME.md) acepta las dos.
+- Tablets y pantallas: `calculado: false` (financiamiento manual del esquema v1); las reglas vigentes ya aceptan los valores nuevos.
+- La cotización se guarda en el borrador y solo se recalcula al cambiar el contado o con «Actualizar fórmulas». Publicar nunca recalcula.
+- Motos, bicis y los demás artículos de `otros` siguen con captura manual o solo de contado.
 
 Ejemplo completo: [`ejemplo-publico.json`](ejemplo-publico.json), con los 31 productos reales como una publicación válida (versión 1). Se genera con `pruebas-reglas/generar-ejemplo.mjs`, y el emulador comprueba que las reglas lo aceptan y que un visitante lo lee tal cual.
 
