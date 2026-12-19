@@ -1,0 +1,620 @@
+{
+  "otr-oster-bvstdcs51b-013": {
+    "title": "Cafetera Oster BVSTDCS51B-013",
+    "model": "BVSTDCS51B-013",
+    "brand": "Oster",
+    "photos": [
+      "assets/electrodomesticos/oster-principal.webp",
+      "assets/electrodomesticos/oster-lateral.webp"
+    ],
+    "views": [
+      "Frontal",
+      "Lateral"
+    ],
+    "features": [
+      [
+        "Capacidad",
+        "5 tazas"
+      ],
+      [
+        "Potencia",
+        "650 W"
+      ],
+      [
+        "Filtro",
+        "Reutilizable"
+      ],
+      [
+        "Jarra",
+        "Cristal graduado"
+      ],
+      [
+        "Función",
+        "Pausa y servir"
+      ],
+      [
+        "Indicador",
+        "Encendido y apagado"
+      ]
+    ],
+    "display": "Cafetera BVSTDCS51B-013"
+  },
+  "otr-taurus-belgica-up": {
+    "title": "Waflera Taurus Bélgica Up",
+    "model": "Bélgica Up",
+    "brand": "Taurus",
+    "photos": [
+      "assets/electrodomesticos/taurus-principal.webp",
+      "assets/electrodomesticos/taurus-lateral.webp"
+    ],
+    "views": [
+      "Frontal",
+      "Lateral"
+    ],
+    "features": [
+      [
+        "Placas",
+        "19 cm"
+      ],
+      [
+        "Tipo",
+        "Waffle belga"
+      ],
+      [
+        "Recubrimiento",
+        "Antiadherente"
+      ],
+      [
+        "Calentamiento",
+        "Uniforme"
+      ],
+      [
+        "Mango",
+        "Tacto frío"
+      ],
+      [
+        "Indicadores",
+        "Luminosos"
+      ]
+    ],
+    "display": "Waflera Bélgica Up"
+  },
+  "otr-rca-rc-1025": {
+    "title": "Máquina de palomitas RCA RC-1025",
+    "model": "RC-1025",
+    "brand": "RCA",
+    "photos": [
+      "assets/electrodomesticos/rca-principal.webp",
+      "assets/electrodomesticos/rca-lateral.webp"
+    ],
+    "views": [
+      "Frontal",
+      "Lateral"
+    ],
+    "features": [
+      [
+        "Potencia",
+        "1,040 W"
+      ],
+      [
+        "Preparación",
+        "Aire caliente"
+      ],
+      [
+        "Tapa",
+        "Medidora"
+      ],
+      [
+        "Control",
+        "Interruptor"
+      ],
+      [
+        "Cuerpo",
+        "Plástico"
+      ],
+      [
+        "Color",
+        "Rojo"
+      ]
+    ],
+    "display": "Palomitera RC-1025"
+  },
+  "otr-oster-blst4108-013": {
+    "title": "Licuadora Oster BLST4108-013",
+    "display": "Licuadora BLST4108-013",
+    "model": "BLST4108-013",
+    "brand": "Oster",
+    "photos": [
+      "assets/electrodomesticos/oster-blst4108-013-frontal.webp",
+      "assets/electrodomesticos/oster-blst4108-013-lateral.webp"
+    ],
+    "views": [
+      "Frontal",
+      "Lateral"
+    ],
+    "features": [
+      [
+        "Capacidad",
+        "1.25 L (5 tazas)"
+      ],
+      [
+        "Potencia",
+        "375 W"
+      ],
+      [
+        "Velocidades",
+        "10"
+      ],
+      [
+        "Vaso",
+        "Plástico"
+      ],
+      [
+        "Sistema de impulsión",
+        "Metal"
+      ],
+      [
+        "Cuchilla",
+        "Pica hielo"
+      ]
+    ]
+  },
+  "otr-oster-gcstbs3802": {
+    "title": "Plancha Oster GCSTBS3802",
+    "display": "Plancha GCSTBS3802",
+    "model": "GCSTBS3802",
+    "brand": "Oster",
+    "photos": [
+      "assets/electrodomesticos/oster-gcstbs3802-lateral.webp",
+      "assets/electrodomesticos/oster-gcstbs3802-frontal.webp"
+    ],
+    "views": [
+      "Lateral",
+      "Frontal"
+    ],
+    "features": [
+      [
+        "Tipo",
+        "Vapor"
+      ],
+      [
+        "Suela",
+        "Antiadherente"
+      ],
+      [
+        "Vapor",
+        "Continuo"
+      ],
+      [
+        "Temperatura",
+        "Ajuste según tejido"
+      ],
+      [
+        "Diseño",
+        "Ligero"
+      ],
+      [
+        "Cable",
+        "1.2 m"
+      ]
+    ]
+  },
+  "otr-xiaomi-redmi-watch-6": {
+    "title": "REDMI Watch 6",
+    "display": "REDMI Watch 6",
+    "model": "REDMI Watch 6",
+    "brand": "Xiaomi",
+    "photos": [
+      "assets/electrodomesticos/xiaomi-redmi-watch-6-frontal.webp",
+      "assets/electrodomesticos/xiaomi-redmi-watch-6-lateral.webp"
+    ],
+    "views": [
+      "Frontal",
+      "Lateral"
+    ],
+    "features": [
+      [
+        "Pantalla",
+        "AMOLED de 2.07″ · 60 Hz"
+      ],
+      [
+        "Batería",
+        "Hasta 24 días (uso ligero)"
+      ],
+      [
+        "Ubicación",
+        "GPS/GNSS integrado"
+      ],
+      [
+        "Resistencia al agua",
+        "5 ATM"
+      ],
+      [
+        "Llamadas",
+        "Bluetooth"
+      ],
+      [
+        "Color",
+        "Negro obsidiana"
+      ]
+    ]
+  },
+  "otr-kaiser-kxb-6020": {
+    "title": "Estudio Kaiser KXB-6020",
+    "display": "Estudio KXB-6020",
+    "model": "KXB-6020",
+    "brand": "Kaiser",
+    "photos": [
+      "assets/electrodomesticos/kaiser-kxb-6020-frontal.webp",
+      "assets/electrodomesticos/kaiser-kxb-6020-lateral.webp"
+    ],
+    "views": [
+      "Frontal",
+      "Lateral"
+    ],
+    "features": [
+      [
+        "Potencia",
+        "120 W RMS"
+      ],
+      [
+        "Conectividad",
+        "Bluetooth 5.3"
+      ],
+      [
+        "Satélites",
+        "2 de 5.35″"
+      ],
+      [
+        "Conexiones",
+        "HDMI, óptica, USB y AUX 3.5 mm"
+      ],
+      [
+        "Ecualizador",
+        "4 modos"
+      ],
+      [
+        "Color",
+        "Negro"
+      ]
+    ]
+  },
+  "otr-amazon-echo-show-5-3-gen": {
+    "title": "Amazon Echo Show 5 (3.ª generación)",
+    "display": "Echo Show 5 · 3.ª gen.",
+    "model": "Echo Show 5 (3.ª generación)",
+    "brand": "Amazon",
+    "photos": [
+      "assets/electrodomesticos/amazon-echo-show-5-3-gen-frontal.webp",
+      "assets/electrodomesticos/amazon-echo-show-5-3-gen-lateral.webp"
+    ],
+    "views": [
+      "Frontal",
+      "Lateral"
+    ],
+    "features": [
+      [
+        "Pantalla",
+        "Táctil de 5.5″ · 960 × 480"
+      ],
+      [
+        "Asistente",
+        "Alexa"
+      ],
+      [
+        "Cámara",
+        "2 MP"
+      ],
+      [
+        "Conectividad",
+        "Wi-Fi de doble banda y Bluetooth"
+      ],
+      [
+        "Audio",
+        "Bocina de 1.65″"
+      ],
+      [
+        "Color",
+        "Negro"
+      ]
+    ]
+  },
+  "otr-amazon-echo-pop": {
+    "title": "Amazon Echo Pop",
+    "display": "Echo Pop",
+    "model": "Echo Pop (1.ª generación)",
+    "brand": "Amazon",
+    "photos": [
+      "assets/electrodomesticos/amazon-echo-pop-frontal.webp",
+      "assets/electrodomesticos/amazon-echo-pop-lateral.webp"
+    ],
+    "views": [
+      "Frontal",
+      "Lateral"
+    ],
+    "features": [
+      [
+        "Asistente",
+        "Alexa"
+      ],
+      [
+        "Audio",
+        "Bocina frontal de 1.95″"
+      ],
+      [
+        "Conectividad",
+        "Wi-Fi 2.4/5 GHz y Bluetooth"
+      ],
+      [
+        "Dimensiones",
+        "99 × 83 × 91 mm"
+      ],
+      [
+        "Privacidad",
+        "Botón para desactivar micrófonos"
+      ],
+      [
+        "Color",
+        "Negro"
+      ]
+    ]
+  },
+  "otr-kaiser-ksb-4108": {
+    "title": "Bafle Kaiser KSB-4108",
+    "display": "Bafle KSB-4108",
+    "model": "KSB-4108",
+    "brand": "Kaiser",
+    "photos": [
+      "assets/electrodomesticos/kaiser-ksb-4108-frontal.webp",
+      "assets/electrodomesticos/kaiser-ksb-4108-trasera.webp"
+    ],
+    "views": [
+      "Frontal",
+      "Trasera"
+    ],
+    "features": [
+      [
+        "Woofer",
+        "8″"
+      ],
+      [
+        "Potencia",
+        "30 W RMS"
+      ],
+      [
+        "Conectividad",
+        "Bluetooth 5.3"
+      ],
+      [
+        "Batería",
+        "Recargable, hasta 6 h"
+      ],
+      [
+        "Conexiones",
+        "USB, microSD, AUX, micrófono y guitarra"
+      ],
+      [
+        "Iluminación",
+        "LED Circle Light"
+      ],
+      [
+        "Radio",
+        "FM"
+      ],
+      [
+        "Micrófono",
+        "Inalámbrico incluido"
+      ]
+    ]
+  },
+  "otr-kaiser-msa-7515mx": {
+    "title": "Bafle Kaiser MSA-7515MX",
+    "display": "Bafle MSA-7515MX",
+    "model": "MSA-7515MX",
+    "brand": "Kaiser",
+    "photos": [
+      "assets/electrodomesticos/kaiser-msa-7515mx-frontal.webp",
+      "assets/electrodomesticos/kaiser-msa-7515mx-trasera.webp"
+    ],
+    "views": [
+      "Frontal",
+      "Trasera"
+    ],
+    "features": [
+      [
+        "Woofer",
+        "15″"
+      ],
+      [
+        "Potencia",
+        "50 W RMS"
+      ],
+      [
+        "Conectividad",
+        "Bluetooth 5.3"
+      ],
+      [
+        "Batería",
+        "Recargable"
+      ],
+      [
+        "Conexiones",
+        "USB, microSD, AUX, 2 micrófonos y guitarra"
+      ],
+      [
+        "Iluminación",
+        "LED Circle Light"
+      ],
+      [
+        "Radio",
+        "FM"
+      ],
+      [
+        "Accesorios",
+        "Micrófono alámbrico, control remoto y tripié"
+      ]
+    ]
+  },
+  "tab-xiaomi-redmi-pad-2": {
+    "title": "Redmi Pad 2",
+    "display": "Redmi Pad 2",
+    "model": "Redmi Pad 2",
+    "brand": "Xiaomi",
+    "photos": [
+      "assets/tablets/tab-xiaomi-redmi-pad-2-principal.webp",
+      "assets/tablets/tab-xiaomi-redmi-pad-2-frontal.webp",
+      "assets/tablets/tab-xiaomi-redmi-pad-2-trasera.webp"
+    ],
+    "views": [
+      "Frente y reverso",
+      "Frontal",
+      "Trasera"
+    ],
+    "features": [
+      [
+        "RAM",
+        "4 GB"
+      ],
+      [
+        "Almacenamiento",
+        "128 GB"
+      ],
+      [
+        "Pantalla",
+        "11″ · 2.5K · 90 Hz"
+      ],
+      [
+        "Batería",
+        "9,000 mAh"
+      ],
+      [
+        "Procesador",
+        "Helio G100-Ultra"
+      ],
+      [
+        "Carga",
+        "Hasta 18 W"
+      ],
+      [
+        "Cámara trasera",
+        "8 MP"
+      ],
+      [
+        "Cámara frontal",
+        "5 MP"
+      ],
+      [
+        "Audio",
+        "4 altavoces"
+      ],
+      [
+        "Conectividad",
+        "4G LTE · Wi-Fi"
+      ],
+      [
+        "Color",
+        "Gris grafito"
+      ]
+    ]
+  },
+  "tab-tcl-10-gen4": {
+    "title": "TCL 10 Gen 4",
+    "display": "10 Gen 4",
+    "model": "10 Gen 4",
+    "brand": "TCL",
+    "photos": [
+      "assets/tablets/tab-tcl-10-gen4-principal.webp",
+      "assets/tablets/tab-tcl-10-gen4-frontal.webp",
+      "assets/tablets/tab-tcl-10-gen4-trasera.webp"
+    ],
+    "views": [
+      "Frente y reverso",
+      "Frontal",
+      "Trasera"
+    ],
+    "features": [
+      [
+        "RAM",
+        "4 GB"
+      ],
+      [
+        "Almacenamiento",
+        "128 GB"
+      ],
+      [
+        "Pantalla",
+        "10.1″ · 1920 × 1200"
+      ],
+      [
+        "Batería",
+        "6,000 mAh"
+      ],
+      [
+        "Cámara trasera",
+        "8 MP"
+      ],
+      [
+        "Cámara frontal",
+        "5 MP"
+      ],
+      [
+        "Conectividad",
+        "4G · Wi-Fi"
+      ],
+      [
+        "Color",
+        "Grafito"
+      ]
+    ]
+  },
+  "tab-tcl-11-fe": {
+    "title": "TCL 11 FE",
+    "display": "11 FE",
+    "model": "11 FE",
+    "brand": "TCL",
+    "photos": [
+      "assets/tablets/tab-tcl-11-fe-principal.webp",
+      "assets/tablets/tab-tcl-11-fe-frontal.webp",
+      "assets/tablets/tab-tcl-11-fe-trasera.webp"
+    ],
+    "views": [
+      "Frente y reverso",
+      "Frontal",
+      "Trasera"
+    ],
+    "features": [
+      [
+        "RAM",
+        "4 GB"
+      ],
+      [
+        "Almacenamiento",
+        "128 GB"
+      ],
+      [
+        "Pantalla",
+        "11″ · NXTVISION"
+      ],
+      [
+        "Resolución",
+        "1920 × 1200"
+      ],
+      [
+        "Cámara trasera",
+        "8 MP"
+      ],
+      [
+        "Cámara frontal",
+        "5 MP"
+      ],
+      [
+        "Conectividad",
+        "4G · Wi-Fi"
+      ],
+      [
+        "Color",
+        "Grafito"
+      ]
+    ]
+  }
+}

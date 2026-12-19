@@ -402,3 +402,104 @@ describe('ejemplo para el catálogo web', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Incremental addition of 14 products (Recursos/CatalogoComercialAlta14). With VARIANTE_TABLETS=1
+// the same suite runs against the *proposed* rules that also accept `tab-` ids in "otros".
+const VARIANTE_TABLETS = process.env.VARIANTE_TABLETS === '1';
+const alta14 = JSON.parse(readFileSync(new URL('../../../Recursos/CatalogoComercialAlta14/catalogo_14_articulos.json', import.meta.url)));
+/** What PublicacionComercial.publico writes: the name is always "marca modelo". */
+const comoApp = (p) => ({ ...structuredClone(p), nombre: p.marca ? `${p.marca} ${p.modelo}` : p.modelo });
+const altasApp = Object.fromEntries(Object.entries(alta14.productos).map(([id, p]) => [id, comoApp(p)]));
+const deContado = Object.fromEntries(Object.entries(altasApp).filter(([id]) => id.startsWith('otr-')));
+const tablets = Object.fromEntries(Object.entries(altasApp).filter(([id]) => id.startsWith('tab-')));
+
+describe(`alta de 14 artículos (reglas ${VARIANTE_TABLETS ? 'propuestas con tablets' : 'vigentes'})`, () => {
+  test('el archivo trae 11 de contado y 3 tablets con la fórmula de 52 semanas', () => {
+    assert.equal(Object.keys(deContado).length, 11);
+    assert.equal(Object.keys(tablets).length, 3);
+    for (const p of Object.values(deContado)) assert.equal(p.financiamiento, undefined, p.id);
+    for (const p of Object.values(tablets)) {
+      assert.deepEqual(p.financiamiento, {
+        semanas: 52, enganche: Math.floor((p.precioContado * 8 + 50) / 100),
+        pagoSemanal: Math.floor((p.precioContado * 3 + 32) / 64), calculado: false,
+      }, p.id);
+      assert.equal(p.categoria, 'otros');
+    }
+  });
+
+  test('borradores de contado y de tablets se guardan con historial; asesor e inactivo no', async () => {
+    const tablet = borrador({
+      id: 'tab-tcl-11-fe', categoria: 'otros', marca: 'TCL', modelo: '11 FE', descripcion: '', precioContado: 5199,
+      oferta: { activa: true, precioAnterior: 5799 }, semanasManual: 52, engancheManual: 416, pagoSemanalManual: 244, orden: 14,
+    });
+    const contado = borrador({
+      id: 'otr-rca-rc-1025', categoria: 'otros', marca: 'RCA', modelo: 'RC-1025', descripcion: 'Palomitera', precioContado: 599,
+      oferta: { activa: false }, orden: 3,
+    });
+    for (const quien of ['asesor', 'inactivo']) {
+      const id = pushId();
+      await assertFails(db(quien).ref().update({ [`${ADM}/borradores/tab-tcl-11-fe`]: tablet, [`${ADM}/historial/${id}`]: entrada(quien, id, 'importacion') }));
+    }
+    for (const p of [tablet, contado]) {
+      const id = pushId();
+      await assertSucceeds(db('admin').ref().update({
+        [`${ADM}/borradores/${p.id}`]: p,
+        [`${ADM}/historial/${id}`]: entrada('admin', id, 'importacion', { productoId: p.id }),
+      }));
+    }
+    // The previous history and publication records are still there.
+    assert.ok((await db('admin').ref(`${ADM}/historial/-Nprevio`).get()).exists());
+    assert.ok((await db('admin').ref(`${ADM}/publicaciones/-Nprevio`).get()).exists());
+  });
+
+  test('publica los 31 actuales + 11 de contado (42) de forma atómica, sin datos privados', async () => {
+    const productos = { ...structuredClone(catalogoReal.productos), ...deContado };
+    assert.equal(Object.keys(productos).length, 42);
+    const pub = publicacion('admin', productos, 2);
+    await assertSucceeds(db('admin').ref().update(pub));
+    const leido = (await db(null).ref(PUB).get()).val();
+    assert.equal(Object.keys(leido.productos).length, 42);
+    assert.equal(leido.meta.totalProductos, 42);
+    assert.equal(leido.meta.publicacionId, pub[`${PUB}/meta`].publicacionId);
+    assert.equal(leido.productos['otr-oster-bvstdcs51b-013'].financiamiento, undefined);
+    assert.equal(leido.productos['otr-oster-bvstdcs51b-013'].imagenURL, '');
+    const texto = JSON.stringify(leido);
+    for (const privado of ['notasInternas', 'confirmado', 'visible', 'autorUid', 'assets/', 'features']) assert.ok(!texto.includes(privado), privado);
+    // Withdrawing one of the new items is a normal atomic publication.
+    delete productos['otr-rca-rc-1025'];
+    await assertSucceeds(db('admin').ref().update(publicacion('admin', productos, 3)));
+    assert.equal(Object.keys((await db(null).ref(`${PUB}/productos`).get()).val()).length, 41);
+  });
+
+  test('el nombre comercial del archivo (no «marca modelo») sería rechazado: la app publica marca + modelo', async () => {
+    const productos = { 'otr-oster-bvstdcs51b-013': structuredClone(alta14.productos['otr-oster-bvstdcs51b-013']) };
+    assert.equal(productos['otr-oster-bvstdcs51b-013'].nombre, 'Cafetera Oster BVSTDCS51B-013');
+    await assertFails(db('admin').ref().update(publicacion('admin', productos, 2)));
+    await assertSucceeds(db('admin').ref().update(publicacion('admin', { 'otr-oster-bvstdcs51b-013': altasApp['otr-oster-bvstdcs51b-013'] }, 2)));
+  });
+
+  test(VARIANTE_TABLETS ? 'con la propuesta, las tablets tab- se publican (45) y el prefijo sigue ligado a otros'
+                        : 'con las reglas vigentes, una tablet tab- hace fallar toda la publicación (por eso la app la retiene)', async () => {
+    const todos = { ...structuredClone(catalogoReal.productos), ...altasApp };
+    assert.equal(Object.keys(todos).length, 45);
+    if (VARIANTE_TABLETS) {
+      await assertSucceeds(db('admin').ref().update(publicacion('admin', todos, 2)));
+      assert.equal(Object.keys((await db(null).ref(`${PUB}/productos`).get()).val()).length, 45);
+      const enPantallas = { 'tab-x': { ...structuredClone(tablets['tab-tcl-11-fe']), id: 'tab-x', categoria: 'pantallas' } };
+      await assertFails(db('admin').ref().update(publicacion('admin', enPantallas, 3)), 'tab- fuera de otros');
+      const tabletComoCelular = { 'tab-y': { ...structuredClone(tablets['tab-tcl-11-fe']), id: 'tab-y', categoria: 'celulares' } };
+      await assertFails(db('admin').ref().update(publicacion('admin', tabletComoCelular, 3)), 'tab- como celular');
+      const mal = structuredClone(tablets);
+      mal['tab-tcl-11-fe'].financiamiento.calculado = true;
+      await assertFails(db('admin').ref().update(publicacion('admin', mal, 3)), 'calculado:true solo en celulares');
+    } else {
+      await assertFails(db('admin').ref().update(publicacion('admin', todos, 2)));
+      await assertFails(db('admin').ref().update(publicacion('admin', tablets, 2)));
+      const snap = (await db(null).ref(PUB).get()).val();
+      assert.equal(snap.meta.version, 1, 'nada cambió');
+      assert.equal(Object.keys(snap.productos).length, 1);
+      assert.equal((await db('admin').ref(`${ADM}/publicaciones`).get()).numChildren(), 1, 'sin registro huérfano');
+    }
+  });
+});

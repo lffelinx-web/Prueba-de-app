@@ -3,7 +3,8 @@
   "private": true,
   "description": "Pruebas de las reglas propuestas del catálogo comercial con Firebase Emulator Suite (solo local).",
   "scripts": {
-    "test": "node preparar.mjs && firebase emulators:exec --only database --project demo-catalogo-comercial \"node --test pruebas.test.mjs\""
+    "test": "node preparar.mjs && firebase emulators:exec --only database --project demo-catalogo-comercial \"node --test pruebas.test.mjs\"",
+    "test:tablets": "VARIANTE_TABLETS=1 node preparar.mjs && VARIANTE_TABLETS=1 firebase emulators:exec --only database --project demo-catalogo-comercial \"node --test pruebas.test.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^3.0.4",

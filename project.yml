@@ -29,6 +29,10 @@ targets:
       - path: Recursos/CatalogoComercialReal
         type: folder
         buildPhase: resources
+      # Incremental addition of 14 products (11 cash-only, 3 tablets), same layout.
+      - path: Recursos/CatalogoComercialAlta14
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lfaz.centrodedatos

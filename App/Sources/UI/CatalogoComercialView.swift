@@ -28,7 +28,7 @@ private struct ContenidoCatalogoComercial: View {
     @State private var busqueda = ""
     @State private var editando: ProductoEditable?
     @State private var viendoPublicacion = false
-    @State private var importando = false
+    @State private var importando: RecursosCatalogoReal.Lote?
     @State private var soloPendientes = false
     @State private var confirmacion: Confirmacion?
 
@@ -73,7 +73,7 @@ private struct ContenidoCatalogoComercial: View {
 
             if catalogo.cargado && catalogo.errorCarga == nil && catalogo.estado.borradores.isEmpty {
                 Section {
-                    Button { importando = true } label: {
+                    Button { importando = RecursosCatalogoReal.real } label: {
                         Label("Importar catálogo real", systemImage: "square.and.arrow.down")
                             .font(.system(size: 15, weight: .semibold))
                     }
@@ -157,9 +157,11 @@ private struct ContenidoCatalogoComercial: View {
                             }
                         }
                     } label: { Label("Nuevo producto", systemImage: "plus") }
-                    Button { importando = true } label: {
-                        Label("Importar catálogo real…", systemImage: "square.and.arrow.down")
-                    }
+                    Menu {
+                        ForEach(RecursosCatalogoReal.lotes) { lote in
+                            Button(lote.titulo) { importando = lote }
+                        }
+                    } label: { Label("Importar…", systemImage: "square.and.arrow.down") }
                     NavigationLink { HistorialCatalogoView(catalogo: catalogo) } label: {
                         Label("Historial de cambios", systemImage: "clock.arrow.circlepath")
                     }
@@ -216,8 +218,8 @@ private struct ContenidoCatalogoComercial: View {
         .sheet(isPresented: $viendoPublicacion) {
             PublicacionCatalogoView(catalogo: catalogo).capaDeEstado()
         }
-        .sheet(isPresented: $importando) {
-            ImportacionCatalogoView(catalogo: catalogo).capaDeEstado()
+        .sheet(item: $importando) { lote in
+            ImportacionCatalogoView(catalogo: catalogo, lote: lote).capaDeEstado()
         }
         .confirmacion($confirmacion)
     }
@@ -317,8 +319,10 @@ struct FilaProductoComercial: View {
                     pastilla(producto.disponibilidad.nombre, Self.color(producto.disponibilidad))
                     estado
                 }
-                if producto.porConfirmar || producto.plazoPendiente {
+                if producto.porConfirmar || producto.plazoPendiente || producto.esTablet || producto.soloContado {
                     HStack(spacing: 6) {
+                        if producto.esTablet { pastilla("Tablet · 52 semanas", Tema.info) }
+                        if producto.soloContado { pastilla("Solo contado", Tema.apagado) }
                         if producto.porConfirmar { pastilla("Por confirmar", Tema.advertencia) }
                         if producto.plazoPendiente { pastilla("Plazo pendiente", Tema.advertencia) }
                     }
@@ -399,6 +403,7 @@ private struct EditorProductoComercial: View {
         x.semanasManual = Self.entero(semanas)
         x.engancheManual = Self.entero(enganche)
         x.pagoSemanalManual = Self.entero(pago)
+        CalculoComercial.aplicarFormulaTablet(&x)
         return x
     }
 
@@ -419,6 +424,25 @@ private struct EditorProductoComercial: View {
                         Text("Imágenes locales (\(imagenes.galeria.count))")
                     } footer: {
                         Text("Ficha web actual: \(imagenes.idWebActual) · \(imagenes.anclaFicha). Solo para revisar; no se publican como enlace.")
+                    }
+                    .seccionTema()
+                    if let ficha = imagenes.caracteristicas, !ficha.isEmpty {
+                        Section {
+                            ForEach(Array(ficha.enumerated()), id: \.offset) { _, fila in
+                                LabeledContent(fila.first ?? "", value: fila.dropFirst().joined(separator: " "))
+                            }
+                        } header: {
+                            Text("Ficha técnica aprobada")
+                        } footer: {
+                            Text("La web ya tiene esta ficha; aquí solo se muestra para revisar. No se guarda ni se publica desde la app.")
+                        }
+                        .seccionTema()
+                    }
+                }
+
+                if let bloqueo = ReglasPublicadas.bloqueo(actual) {
+                    Section {
+                        Label(bloqueo, systemImage: "lock.fill").font(Tipo.detalle).foregroundStyle(Tema.advertencia)
                     }
                     .seccionTema()
                 }
@@ -469,7 +493,7 @@ private struct EditorProductoComercial: View {
                 .seccionTema()
 
                 Section {
-                    if p.categoria.calculoAutomatico {
+                    if actual.formulaAutomatica {
                         if let f = CalculoComercial.financiamiento(actual) {
                             LabeledContent("Plazo", value: "\(f.semanas) semanas")
                             LabeledContent("Enganche", value: Comparacion.pesos(f.enganche))
@@ -489,9 +513,11 @@ private struct EditorProductoComercial: View {
                 } header: {
                     Text("Financiamiento")
                 } footer: {
-                    Text(p.categoria.calculoAutomatico
+                    Text(actual.esTablet
+                         ? "Tablet a 52 semanas con la fórmula de celulares: enganche = contado × 0.08 y pago semanal = contado × 0.046875, redondeados al peso. Se recalcula al cambiar el precio y se publica como financiamiento manual (compatible con el esquema v1)."
+                         : p.categoria.calculoAutomatico
                          ? "Celulares e iPhone a 52 semanas: enganche = contado × 0.08 y pago semanal = contado × 0.046875, redondeados al peso."
-                         : "Captura los tres datos, o déjalos vacíos para no mostrar financiamiento. Mientras falten las semanas no se publica el financiamiento.")
+                         : "Captura los tres datos, o déjalos vacíos para vender solo de contado. Mientras falten las semanas no se publica el financiamiento.")
                 }
                 .seccionTema()
 
@@ -636,6 +662,7 @@ private struct PublicacionCatalogoView: View {
     var body: some View {
         let diferencia = catalogo.diferencia
         let porConfirmar = catalogo.porConfirmarPublicables
+        let bloqueados = catalogo.bloqueadosPorReglas
         let propuesto = catalogo.propuesto.values.sorted {
             if $0.categoria != $1.categoria {
                 return CategoriaComercial.allCases.firstIndex(of: $0.categoria)! < CategoriaComercial.allCases.firstIndex(of: $1.categoria)!
@@ -666,6 +693,15 @@ private struct PublicacionCatalogoView: View {
                                     do { try await catalogo.confirmar(porConfirmar.map(\.id)) } catch { store.avisar(error.localizedDescription, advertencia: true) }
                                 }
                         }
+                    }
+                    .seccionTema()
+                }
+
+                if !bloqueados.isEmpty {
+                    Section {
+                        Label("\(bloqueados.count) producto\(bloqueados.count == 1 ? "" : "s") no se publica\(bloqueados.count == 1 ? "" : "n") todavía: las reglas de Firebase vigentes no admiten su identificador. Quedan como borradores; el resto sí se publica.", systemImage: "lock.fill")
+                            .font(Tipo.detalle).foregroundStyle(Tema.advertencia)
+                        ForEach(bloqueados) { Text($0.nombreCompleto).font(Tipo.detalle).foregroundStyle(Tema.apagado) }
                     }
                     .seccionTema()
                 }
@@ -880,6 +916,7 @@ private struct ImportacionCatalogoView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: Store
     @ObservedObject var catalogo: CatalogoComercialStore
+    let lote: RecursosCatalogoReal.Lote
     @State private var plan: PlanImportacion?
     @State private var reemplazar = false
     @State private var confirmacion: Confirmacion?
@@ -896,7 +933,7 @@ private struct ImportacionCatalogoView: View {
                             resumen("Errores", plan.errores.count, Tema.peligro)
                         }
                     } footer: {
-                        Text("Origen: \(RecursosCatalogoReal.origen). Se importan como borradores locales, por confirmar y sin publicar.")
+                        Text("Origen: \(lote.origen). Se importan como borradores \(catalogo.fuente.esLocal ? "locales" : "en Firebase"), por confirmar y sin publicar. Los productos existentes no se tocan.")
                     }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
@@ -942,7 +979,7 @@ private struct ImportacionCatalogoView: View {
                 }
             }
             .fondoTema()
-            .navigationTitle("Importar catálogo real")
+            .navigationTitle(lote.titulo)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
@@ -955,7 +992,7 @@ private struct ImportacionCatalogoView: View {
                             titulo: "Importar \(total) producto\(total == 1 ? "" : "s")",
                             mensaje: reemplazar && !plan.conflictos.isEmpty
                                 ? "Se reemplazarán \(plan.conflictos.count) productos editados. Nada se publica."
-                                : "Se guardan como borradores locales. Nada se publica.",
+                                : "Se guardan como borradores. Nada se publica.",
                             boton: "Importar", destructivo: reemplazar && !plan.conflictos.isEmpty) {
                                 do {
                                     let n = try await catalogo.importar(plan, reemplazarConflictos: reemplazar)
@@ -981,7 +1018,7 @@ private struct ImportacionCatalogoView: View {
             }
             .task {
                 guard plan == nil else { return }
-                plan = catalogo.planImportacion(RecursosCatalogoReal.paquete())
+                plan = catalogo.planImportacion(RecursosCatalogoReal.paquete(lote))
             }
             .confirmacion($confirmacion)
         }

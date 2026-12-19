@@ -1,0 +1,228 @@
+{
+  "meta": {
+    "esquema": 1,
+    "version": 1,
+    "publicado": 0,
+    "totalProductos": 14
+  },
+  "productos": {
+    "otr-oster-bvstdcs51b-013": {
+      "id": "otr-oster-bvstdcs51b-013",
+      "categoria": "otros",
+      "marca": "Oster",
+      "modelo": "BVSTDCS51B-013",
+      "nombre": "Cafetera Oster BVSTDCS51B-013",
+      "descripcion": "Cafetera de 5 tazas · Filtro reutilizable",
+      "precioContado": 699,
+      "disponibilidad": "disponible",
+      "imagenURL": "",
+      "orden": 1,
+      "oferta": {
+        "precioAnterior": 799,
+        "descuentoPorcentaje": 13
+      }
+    },
+    "otr-taurus-belgica-up": {
+      "id": "otr-taurus-belgica-up",
+      "categoria": "otros",
+      "marca": "Taurus",
+      "modelo": "Bélgica Up",
+      "nombre": "Waflera Taurus Bélgica Up",
+      "descripcion": "Waflera · Placas antiadherentes de 19 cm",
+      "precioContado": 799,
+      "disponibilidad": "disponible",
+      "imagenURL": "",
+      "orden": 2,
+      "oferta": {
+        "precioAnterior": 999,
+        "descuentoPorcentaje": 20
+      }
+    },
+    "otr-rca-rc-1025": {
+      "id": "otr-rca-rc-1025",
+      "categoria": "otros",
+      "marca": "RCA",
+      "modelo": "RC-1025",
+      "nombre": "Máquina de palomitas RCA RC-1025",
+      "descripcion": "Palomitera de aire caliente · 1,040 W",
+      "precioContado": 599,
+      "disponibilidad": "disponible",
+      "imagenURL": "",
+      "orden": 3
+    },
+    "otr-oster-blst4108-013": {
+      "id": "otr-oster-blst4108-013",
+      "categoria": "otros",
+      "marca": "Oster",
+      "modelo": "BLST4108-013",
+      "nombre": "Licuadora Oster BLST4108-013",
+      "descripcion": "10 velocidades · 1.25 L",
+      "precioContado": 1099,
+      "disponibilidad": "disponible",
+      "imagenURL": "",
+      "orden": 4,
+      "oferta": {
+        "precioAnterior": 1199,
+        "descuentoPorcentaje": 8
+      }
+    },
+    "otr-oster-gcstbs3802": {
+      "id": "otr-oster-gcstbs3802",
+      "categoria": "otros",
+      "marca": "Oster",
+      "modelo": "GCSTBS3802",
+      "nombre": "Plancha Oster GCSTBS3802",
+      "descripcion": "Vapor · Suela antiadherente",
+      "precioContado": 599,
+      "disponibilidad": "disponible",
+      "imagenURL": "",
+      "orden": 5,
+      "oferta": {
+        "precioAnterior": 799,
+        "descuentoPorcentaje": 25
+      }
+    },
+    "otr-xiaomi-redmi-watch-6": {
+      "id": "otr-xiaomi-redmi-watch-6",
+      "categoria": "otros",
+      "marca": "Xiaomi",
+      "modelo": "REDMI Watch 6",
+      "nombre": "REDMI Watch 6",
+      "descripcion": "AMOLED 2.07″ · GPS",
+      "precioContado": 1999,
+      "disponibilidad": "disponible",
+      "imagenURL": "",
+      "orden": 6
+    },
+    "otr-kaiser-kxb-6020": {
+      "id": "otr-kaiser-kxb-6020",
+      "categoria": "otros",
+      "marca": "Kaiser",
+      "modelo": "KXB-6020",
+      "nombre": "Estudio Kaiser KXB-6020",
+      "descripcion": "120 W RMS · Bluetooth",
+      "precioContado": 3799,
+      "disponibilidad": "disponible",
+      "imagenURL": "",
+      "orden": 7
+    },
+    "otr-amazon-echo-show-5-3-gen": {
+      "id": "otr-amazon-echo-show-5-3-gen",
+      "categoria": "otros",
+      "marca": "Amazon",
+      "modelo": "Echo Show 5 (3.ª generación)",
+      "nombre": "Amazon Echo Show 5 (3.ª generación)",
+      "descripcion": "Pantalla 5.5″ · Alexa",
+      "precioContado": 1899,
+      "disponibilidad": "disponible",
+      "imagenURL": "",
+      "orden": 8,
+      "oferta": {
+        "precioAnterior": 2049,
+        "descuentoPorcentaje": 7
+      }
+    },
+    "otr-amazon-echo-pop": {
+      "id": "otr-amazon-echo-pop",
+      "categoria": "otros",
+      "marca": "Amazon",
+      "modelo": "Echo Pop (1.ª generación)",
+      "nombre": "Amazon Echo Pop",
+      "descripcion": "Bocina inteligente · Alexa",
+      "precioContado": 899,
+      "disponibilidad": "disponible",
+      "imagenURL": "",
+      "orden": 9,
+      "oferta": {
+        "precioAnterior": 999,
+        "descuentoPorcentaje": 10
+      }
+    },
+    "otr-kaiser-ksb-4108": {
+      "id": "otr-kaiser-ksb-4108",
+      "categoria": "otros",
+      "marca": "Kaiser",
+      "modelo": "KSB-4108",
+      "nombre": "Bafle Kaiser KSB-4108",
+      "descripcion": "8″ · 30 W RMS · Bluetooth",
+      "precioContado": 1699,
+      "disponibilidad": "disponible",
+      "imagenURL": "",
+      "orden": 10
+    },
+    "otr-kaiser-msa-7515mx": {
+      "id": "otr-kaiser-msa-7515mx",
+      "categoria": "otros",
+      "marca": "Kaiser",
+      "modelo": "MSA-7515MX",
+      "nombre": "Bafle Kaiser MSA-7515MX",
+      "descripcion": "15″ · 50 W RMS · Bluetooth",
+      "precioContado": 2699,
+      "disponibilidad": "disponible",
+      "imagenURL": "",
+      "orden": 11
+    },
+    "tab-xiaomi-redmi-pad-2": {
+      "id": "tab-xiaomi-redmi-pad-2",
+      "categoria": "otros",
+      "marca": "Xiaomi",
+      "modelo": "Redmi Pad 2",
+      "nombre": "Redmi Pad 2",
+      "descripcion": "4 GB RAM · 128 GB · 11″ · Wi-Fi y 4G",
+      "precioContado": 4999,
+      "disponibilidad": "disponible",
+      "imagenURL": "",
+      "orden": 12,
+      "financiamiento": {
+        "semanas": 52,
+        "enganche": 400,
+        "pagoSemanal": 234,
+        "calculado": false
+      }
+    },
+    "tab-tcl-10-gen4": {
+      "id": "tab-tcl-10-gen4",
+      "categoria": "otros",
+      "marca": "TCL",
+      "modelo": "10 Gen 4",
+      "nombre": "TCL 10 Gen 4",
+      "descripcion": "4 GB RAM · 128 GB · 10.1″",
+      "precioContado": 4199,
+      "disponibilidad": "disponible",
+      "imagenURL": "",
+      "orden": 13,
+      "oferta": {
+        "precioAnterior": 4499,
+        "descuentoPorcentaje": 7
+      },
+      "financiamiento": {
+        "semanas": 52,
+        "enganche": 336,
+        "pagoSemanal": 197,
+        "calculado": false
+      }
+    },
+    "tab-tcl-11-fe": {
+      "id": "tab-tcl-11-fe",
+      "categoria": "otros",
+      "marca": "TCL",
+      "modelo": "11 FE",
+      "nombre": "TCL 11 FE",
+      "descripcion": "4 GB RAM · 128 GB · 11″",
+      "precioContado": 5199,
+      "disponibilidad": "disponible",
+      "imagenURL": "",
+      "orden": 14,
+      "oferta": {
+        "precioAnterior": 5799,
+        "descuentoPorcentaje": 10
+      },
+      "financiamiento": {
+        "semanas": 52,
+        "enganche": 416,
+        "pagoSemanal": 244,
+        "calculado": false
+      }
+    }
+  }
+}

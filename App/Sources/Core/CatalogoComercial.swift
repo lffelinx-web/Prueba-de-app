@@ -120,7 +120,20 @@ struct ProductoComercial: Codable, Equatable, Identifiable {
     /// Down payment and weekly payment known, number of weeks still to be confirmed.
     /// Kept as is and never published as financing until the weeks are captured.
     var plazoPendiente: Bool {
-        !categoria.calculoAutomatico && semanasManual == nil && engancheManual != nil && pagoSemanalManual != nil
+        !formulaAutomatica && semanasManual == nil && engancheManual != nil && pagoSemanalManual != nil
+    }
+
+    /// Tablets travel as "Otros artículos" (public schema v1) with a `tab-` id, which the web
+    /// uses to show them under Tablets. Derived from the id: the drafts keep the v1 fields.
+    var esTablet: Bool { categoria == .otros && id.hasPrefix(CalculoComercial.prefijoTablet) }
+
+    /// Financing comes from the 52-week formula: cell phones (published as `calculado: true`)
+    /// and tablets (stored in the manual fields and published as `calculado: false`).
+    var formulaAutomatica: Bool { categoria.calculoAutomatico || esTablet }
+
+    /// Cash price only: no financing and no pending quote.
+    var soloContado: Bool {
+        !formulaAutomatica && semanasManual == nil && engancheManual == nil && pagoSemanalManual == nil
     }
 
     var nombreCompleto: String {
@@ -218,6 +231,7 @@ struct EntradaHistorial: Codable, Equatable, Identifiable {
 
 enum CalculoComercial {
     static let semanasCelulares = 52
+    static let prefijoTablet = "tab-"
 
     /// Precio de contado × 0.08, rounded to the nearest peso (halves up).
     /// Integer arithmetic so that results never depend on floating point.
@@ -244,8 +258,21 @@ enum CalculoComercial {
             return Financiamiento(semanas: semanasCelulares, enganche: enganche(precioContado: p.precioContado),
                                   pagoSemanal: pagoSemanal(precioContado: p.precioContado), calculado: true)
         }
+        if p.esTablet {
+            guard p.precioContado > 0 else { return nil }
+            return Financiamiento(semanas: semanasCelulares, enganche: enganche(precioContado: p.precioContado),
+                                  pagoSemanal: pagoSemanal(precioContado: p.precioContado), calculado: false)
+        }
         guard let semanas = p.semanasManual, let enganche = p.engancheManual, let pago = p.pagoSemanalManual else { return nil }
         return Financiamiento(semanas: semanas, enganche: enganche, pagoSemanal: pago, calculado: false)
+    }
+
+    /// Writes the formula into the manual fields of a tablet (after a price change, on import).
+    static func aplicarFormulaTablet(_ p: inout ProductoComercial) {
+        guard p.esTablet else { return }
+        p.semanasManual = semanasCelulares
+        p.engancheManual = enganche(precioContado: p.precioContado)
+        p.pagoSemanalManual = pagoSemanal(precioContado: p.precioContado)
     }
 }
 
@@ -280,7 +307,13 @@ enum ValidacionComercial {
                 errores.append("Captura el precio anterior para activar la oferta.")
             }
         }
-        if !p.categoria.calculoAutomatico {
+        if p.esTablet {
+            var esperado = p
+            CalculoComercial.aplicarFormulaTablet(&esperado)
+            if (p.semanasManual, p.engancheManual, p.pagoSemanalManual) != (esperado.semanasManual, esperado.engancheManual, esperado.pagoSemanalManual) {
+                errores.append("El financiamiento de la tablet debe seguir la fórmula de 52 semanas.")
+            }
+        } else if !p.categoria.calculoAutomatico {
             let importes = [p.engancheManual, p.pagoSemanalManual].compactMap { $0 }
             if importes.count == 1 || (p.semanasManual != nil && importes.count < 2) {
                 errores.append("Captura enganche y pago semanal (las semanas pueden quedar pendientes), o deja los tres vacíos.")
@@ -295,12 +328,30 @@ enum ValidacionComercial {
     }
 }
 
+// MARK: - Published Firebase rules
+
+/// What the rules currently published in Firebase accept in `catalogo_comercial_publico`.
+/// A product they would reject stays as a draft instead of making the whole (atomic)
+/// publication fail. Change only after the rules in production have been updated.
+enum ReglasPublicadas {
+    /// Id prefixes accepted for each category (`$id.beginsWith(...)` in the rules).
+    static func prefijos(_ c: CategoriaComercial) -> [String] { [c.prefijo + "-"] }
+
+    static func bloqueo(_ p: ProductoComercial) -> String? {
+        guard !prefijos(p.categoria).contains(where: { p.id.hasPrefix($0) }) else { return nil }
+        if p.esTablet {
+            return "Las reglas de Firebase vigentes solo publican identificadores otr- en Otros artículos. La tablet queda como borrador hasta que autorices actualizar las reglas."
+        }
+        return "El identificador no corresponde a la categoría según las reglas de Firebase vigentes."
+    }
+}
+
 // MARK: - Publication
 
 enum PublicacionComercial {
     /// The public form of a draft, or nil when it must not appear on the web.
     static func publico(_ p: ProductoComercial, ajustes: AjustesCatalogo) -> ProductoPublico? {
-        guard p.visible, ValidacionComercial.errores(p).isEmpty else { return nil }
+        guard p.visible, ValidacionComercial.errores(p).isEmpty, ReglasPublicadas.bloqueo(p) == nil else { return nil }
         if ajustes.ocultarAgotados && p.disponibilidad == .agotado { return nil }
         var oferta: OfertaPublica?
         if p.oferta.activa, let anterior = p.oferta.precioAnterior,

@@ -31,6 +31,33 @@ struct ImagenesProducto: Decodable, Equatable {
     var nombreModeloVisual: String
     var portada: String
     var galeria: [String]
+    /// Approved technical sheet (label, value). Shown only in the app; never published.
+    var caracteristicas: [[String]]? = nil
+
+    /// Same entry with paths relative to the app resources instead of its package.
+    func enCarpeta(_ carpeta: String) -> ImagenesProducto {
+        var x = self
+        x.portada = carpeta + "/" + portada
+        x.galeria = galeria.map { carpeta + "/" + $0 }
+        return x
+    }
+}
+
+/// `fichas_y_galerias.json` (incremental additions): web gallery and technical sheet by id.
+struct FichaProducto: Decodable, Equatable {
+    var title: String
+    var display: String
+    var model: String
+    var brand: String
+    var photos: [String]
+    var views: [String]?
+    var features: [[String]]
+
+    func imagenes(id: String) -> ImagenesProducto? {
+        guard let portada = photos.first else { return nil }
+        return ImagenesProducto(idWebActual: id, anclaFicha: display, nombreModeloVisual: title,
+                                portada: portada, galeria: photos, caracteristicas: features)
+    }
 }
 
 struct MapaImagenes: Decodable {
@@ -68,6 +95,11 @@ enum ImportadorCatalogo {
 
     static func idValido(_ id: String) -> Bool {
         id.range(of: patronId, options: .regularExpression) != nil
+    }
+
+    /// The category prefix, or `tab-` for tablets filed under "Otros artículos".
+    static func prefijoValido(_ id: String, categoria: CategoriaComercial) -> Bool {
+        id.hasPrefix(categoria.prefijo + "-") || (categoria == .otros && id.hasPrefix(CalculoComercial.prefijoTablet))
     }
 
     static func convertir(catalogo: Data, cotizaciones: Data?, origen: String) -> PaqueteImportacion {
@@ -114,13 +146,16 @@ enum ImportadorCatalogo {
             paquete.errores.append("\(clave): identificador no válido o distinto de su clave.")
             return nil
         }
-        guard clave.hasPrefix(pub.categoria.prefijo + "-") else {
+        guard prefijoValido(clave, categoria: pub.categoria) else {
             paquete.errores.append("\(clave): el prefijo no corresponde a la categoría \(pub.categoria.nombre).")
             return nil
         }
         var p = ProductoComercial(id: clave, categoria: pub.categoria, marca: pub.marca, modelo: pub.modelo,
                                   descripcion: pub.descripcion, precioContado: pub.precioContado,
                                   disponibilidad: pub.disponibilidad, visible: true, imagenURL: "", orden: pub.orden)
+        if pub.nombre != p.nombreCompleto {
+            paquete.advertencias.append("\(clave): el archivo lo llama «\(pub.nombre)»; se publica como «\(p.nombreCompleto)» (las reglas exigen marca + modelo).")
+        }
         if !pub.imagenURL.isEmpty {
             paquete.advertencias.append("\(clave): se ignoró imagenURL; queda vacío hasta tener un alojamiento HTTPS aprobado.")
         }
@@ -140,6 +175,12 @@ enum ImportadorCatalogo {
             let esperado = CalculoComercial.financiamiento(p)
             guard let f = pub.financiamiento, f == esperado else {
                 paquete.errores.append("\(clave): el financiamiento no coincide con la fórmula de 52 semanas.")
+                return nil
+            }
+        } else if p.esTablet {
+            CalculoComercial.aplicarFormulaTablet(&p)
+            guard cotizacion == nil, let f = pub.financiamiento, f == CalculoComercial.financiamiento(p) else {
+                paquete.errores.append("\(clave): el financiamiento de la tablet no coincide con la fórmula de 52 semanas.")
                 return nil
             }
         } else if let f = pub.financiamiento {
@@ -163,6 +204,8 @@ enum ImportadorCatalogo {
         p.confirmado = false
         var nota = "Importado de \(origen). Disponibilidad provisional: confirmar existencias y visibilidad antes de publicar."
         if p.plazoPendiente { nota += " Plazo pendiente de confirmar (enganche y pago semanal tomados del sitio)." }
+        if p.esTablet { nota += " Tablet: cotización a 52 semanas con la fórmula de celulares; revisarla antes de publicar." }
+        if p.soloContado && !p.categoria.calculoAutomatico { nota += " Solo de contado: sin enganche, pago semanal ni cotización pendiente." }
         p.notasInternas = nota
 
         let errores = ValidacionComercial.errores(p)

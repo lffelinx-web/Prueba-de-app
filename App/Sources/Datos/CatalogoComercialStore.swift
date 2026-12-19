@@ -285,7 +285,8 @@ final class CatalogoComercialStore: ObservableObject {
             if let categoria, p.categoria != categoria { return false }
             if let marca, !marca.isEmpty, p.marca.caseInsensitiveCompare(marca) != .orderedSame { return false }
             guard !q.isEmpty else { return true }
-            let texto = Self.normalizar([p.marca, p.modelo, p.descripcion, p.id, p.categoria.nombre].joined(separator: " "))
+            let extra = [p.esTablet ? "tablet tablets" : "", p.soloContado ? "solo contado" : ""]
+            let texto = Self.normalizar(([p.marca, p.modelo, p.descripcion, p.id, p.categoria.nombre] + extra).joined(separator: " "))
             return q.split(separator: " ").allSatisfy { texto.contains($0) }
         }
     }
@@ -319,7 +320,8 @@ final class CatalogoComercialStore: ObservableObject {
             let razon: String
             if !p.visible { razon = "Oculto" }
             else if p.disponibilidad == .agotado && estado.ajustes.ocultarAgotados { razon = "Agotado, oculto" }
-            else { razon = "Datos incompletos" }
+            else if !ValidacionComercial.errores(p).isEmpty { razon = "Datos incompletos" }
+            else { razon = "Requiere reglas" }
             return publicado == nil ? .oculto(razon) : .retirar(razon)
         }
         guard let publicado else { return .nuevo }
@@ -346,6 +348,8 @@ final class CatalogoComercialStore: ObservableObject {
             p.engancheManual = nil
             p.pagoSemanalManual = nil
         }
+        // A tablet follows the price: any change of the cash price recalculates its quote.
+        CalculoComercial.aplicarFormulaTablet(&p)
         if p.id.isEmpty {
             p.id = IdComercial.nuevo(categoria: p.categoria, marca: p.marca, modelo: p.modelo, existentes: Set(estado.borradores.keys))
         }
@@ -430,6 +434,15 @@ final class CatalogoComercialStore: ObservableObject {
     }
 
     var porConfirmar: [ProductoComercial] { productos.filter(\.porConfirmar) }
+
+    /// Visible, valid drafts that the published Firebase rules would reject (tablets with a
+    /// `tab-` id). They are left out of the publication so the rest can still be published.
+    var bloqueadosPorReglas: [ProductoComercial] {
+        productos.filter { p in
+            guard p.visible, ValidacionComercial.errores(p).isEmpty, ReglasPublicadas.bloqueo(p) != nil else { return false }
+            return !(estado.ajustes.ocultarAgotados && p.disponibilidad == .agotado)
+        }
+    }
     var plazosPendientes: [ProductoComercial] { productos.filter(\.plazoPendiente) }
 
     /// Marks products as checked (stock and visibility), one history entry each.
@@ -496,42 +509,66 @@ final class CatalogoComercialStore: ObservableObject {
     }
 }
 
-// MARK: - Real catalogue bundled for the local test version
+// MARK: - Catalogue packages bundled with the app
 
-/// `Recursos/CatalogoComercialReal`, copied into the app as a folder.
+/// Packages copied into the app as folders (`Recursos/<carpeta>`): the real catalogue and
+/// later incremental additions. Read-only; importing only creates drafts.
 enum RecursosCatalogoReal {
-    static let origen = "catálogo web Macropay Nuevo Necaxa, revisión f2e7cd4 (17 dic 2026)"
-
-    static var carpeta: URL? {
-        Bundle(for: FuenteLocalCatalogo.self).url(forResource: "CatalogoComercialReal", withExtension: nil)
+    struct Lote: Identifiable, Equatable {
+        var id: String { carpeta }
+        let carpeta: String
+        let titulo: String
+        let origen: String
+        let catalogo: String
+        let cotizaciones: String?
     }
 
-    static func datos(_ nombre: String) -> Data? {
-        guard let url = carpeta?.appendingPathComponent(nombre) else { return nil }
+    static let real = Lote(carpeta: "CatalogoComercialReal", titulo: "Catálogo real (31 productos)",
+                           origen: "catálogo web Macropay Nuevo Necaxa, revisión f2e7cd4 (17 dic 2026)",
+                           catalogo: "catalogo_real.json", cotizaciones: "cotizaciones_manuales_pendientes.json")
+    static let alta14 = Lote(carpeta: "CatalogoComercialAlta14", titulo: "Alta de 14 artículos",
+                             origen: "alta incremental Macropay Nuevo Necaxa: 11 de contado y 3 tablets (19 dic 2026)",
+                             catalogo: "catalogo_14_articulos.json", cotizaciones: nil)
+    static let lotes = [real, alta14]
+
+    static var origen: String { real.origen }
+
+    private static var raiz: URL? { Bundle(for: FuenteLocalCatalogo.self).resourceURL }
+
+    static func datos(_ nombre: String, lote: Lote = real) -> Data? {
+        guard let url = raiz?.appendingPathComponent(lote.carpeta).appendingPathComponent(nombre) else { return nil }
         return try? Data(contentsOf: url)
     }
 
-    static func paquete() -> PaqueteImportacion {
-        guard let catalogo = datos("catalogo_real.json") else {
-            return PaqueteImportacion(errores: ["No se encontró catalogo_real.json en la app."])
+    static func paquete(_ lote: Lote = real) -> PaqueteImportacion {
+        guard let catalogo = datos(lote.catalogo, lote: lote) else {
+            return PaqueteImportacion(errores: ["No se encontró \(lote.catalogo) en la app."])
         }
-        return ImportadorCatalogo.convertir(catalogo: catalogo, cotizaciones: datos("cotizaciones_manuales_pendientes.json"), origen: origen)
+        return ImportadorCatalogo.convertir(catalogo: catalogo, cotizaciones: lote.cotizaciones.flatMap { datos($0, lote: lote) },
+                                            origen: lote.origen)
     }
 
-    static let mapa: MapaImagenes? = {
-        guard let datos = datos("mapa_imagenes_web.json") else { return nil }
-        return try? JSONDecoder().decode(MapaImagenes.self, from: datos)
+    /// Images and technical sheets of every package, by product id. Paths are relative to the
+    /// app resources ("CatalogoComercialReal/assets/…").
+    static let mapa: [String: ImagenesProducto] = {
+        var todo: [String: ImagenesProducto] = [:]
+        if let d = datos("mapa_imagenes_web.json", lote: real), let m = try? JSONDecoder().decode(MapaImagenes.self, from: d) {
+            for (id, img) in m.productos { todo[id] = img.enCarpeta(real.carpeta) }
+        }
+        if let d = datos("fichas_y_galerias.json", lote: alta14), let f = try? JSONDecoder().decode([String: FichaProducto].self, from: d) {
+            for (id, ficha) in f { if let img = ficha.imagenes(id: id) { todo[id] = img.enCarpeta(alta14.carpeta) } }
+        }
+        return todo
     }()
 
-    static func imagenes(_ id: String) -> ImagenesProducto? { mapa?.productos[id] }
+    static func imagenes(_ id: String) -> ImagenesProducto? { mapa[id] }
 
-    /// Local file of a path from the map ("assets/…"); nil when it would leave the folder.
+    /// Local file of a path from the maps; nil when it would leave the resources.
     static func url(_ relativa: String) -> URL? {
-        guard let carpeta, !relativa.contains(".."), !relativa.hasPrefix("/") else { return nil }
-        let url = carpeta.appendingPathComponent(relativa)
+        guard let raiz, !relativa.contains(".."), !relativa.hasPrefix("/") else { return nil }
+        let url = raiz.appendingPathComponent(relativa)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
-
     private static let cache = NSCache<NSString, UIImage>()
 
     /// Downscaled image for previews (the originals are up to 1 MB each).

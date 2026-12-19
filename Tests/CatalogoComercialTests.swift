@@ -532,26 +532,28 @@ final class CatalogoRealTests: XCTestCase {
     }
 
     func testImagenes() throws {
-        let mapa = try XCTUnwrap(RecursosCatalogoReal.mapa)
-        XCTAssertEqual(Set(mapa.productos.keys), Set(Self.precios.keys))
+        let carpeta = RecursosCatalogoReal.real.carpeta
+        let mapa = RecursosCatalogoReal.mapa.filter { Self.precios[$0.key] != nil }
+        XCTAssertEqual(Set(mapa.keys), Set(Self.precios.keys))
         var todas: Set<String> = []
-        for (id, img) in mapa.productos {
+        for (id, img) in mapa {
             XCTAssertTrue(img.galeria.contains(img.portada), id)
             XCTAssertFalse(img.idWebActual.isEmpty, id)
             XCTAssertEqual(img.anclaFicha, "ficha-" + img.idWebActual, id)
             for ruta in img.galeria {
-                XCTAssertTrue(ruta.hasPrefix("assets/"), ruta)
+                XCTAssertTrue(ruta.hasPrefix(carpeta + "/assets/"), ruta)
                 XCTAssertNotNil(RecursosCatalogoReal.url(ruta), "Falta \(ruta) de \(id)")
                 todas.insert(ruta)
             }
             XCTAssertEqual(img.galeria.count, id.hasPrefix("cel-") ? 3 : 1, id)
         }
         XCTAssertEqual(todas.count, 77)
-        let carpeta = try XCTUnwrap(RecursosCatalogoReal.carpeta).appendingPathComponent("assets")
-        let archivos = try FileManager.default.contentsOfDirectory(atPath: carpeta.path)
-        XCTAssertEqual(Set(archivos.map { "assets/" + $0 }), todas, "Cada archivo pertenece a un producto")
+        let assets = try XCTUnwrap(Bundle(for: FuenteLocalCatalogo.self).resourceURL).appendingPathComponent(carpeta + "/assets")
+        let archivos = try FileManager.default.contentsOfDirectory(atPath: assets.path)
+        XCTAssertEqual(Set(archivos.map { carpeta + "/assets/" + $0 }), todas, "Cada archivo pertenece a un producto")
         for ruta in todas { XCTAssertNotNil(RecursosCatalogoReal.miniatura(ruta, lado: 64), "No se puede abrir \(ruta)") }
-        XCTAssertNil(RecursosCatalogoReal.url("../catalogo_real.json"))
+        XCTAssertNil(RecursosCatalogoReal.url(carpeta + "/../" + carpeta + "/catalogo_real.json"))
+        XCTAssertNil(RecursosCatalogoReal.url("/etc/hosts"))
     }
 
     func testImportacionYReimportacionSinDuplicados() async throws {
@@ -654,5 +656,263 @@ final class CatalogoRealTests: XCTestCase {
         XCTAssertTrue(paquete.errores.contains { $0.hasPrefix("cel-x") }, "Financiamiento distinto a la fórmula")
         XCTAssertFalse(paquete.advertencias.isEmpty)
         XCTAssertFalse(ImportadorCatalogo.convertir(catalogo: Data("{}".utf8), cotizaciones: nil, origen: "").errores.isEmpty)
+    }
+}
+
+// MARK: - Incremental addition: 14 products (11 cash-only, 3 tablets)
+
+@MainActor
+final class AltaCatorceArticulosTests: XCTestCase {
+    static let contado: [String: Int] = [
+        "otr-oster-bvstdcs51b-013": 699, "otr-taurus-belgica-up": 799, "otr-rca-rc-1025": 599,
+        "otr-oster-blst4108-013": 1099, "otr-oster-gcstbs3802": 599, "otr-xiaomi-redmi-watch-6": 1999,
+        "otr-kaiser-kxb-6020": 3799, "otr-amazon-echo-show-5-3-gen": 1899, "otr-amazon-echo-pop": 899,
+        "otr-kaiser-ksb-4108": 1699, "otr-kaiser-msa-7515mx": 2699,
+    ]
+    /// Price, down payment, weekly payment (52 weeks), as given by the owner.
+    static let tablets: [String: (Int, Int, Int)] = [
+        "tab-xiaomi-redmi-pad-2": (4999, 400, 234),
+        "tab-tcl-10-gen4": (4199, 336, 197),
+        "tab-tcl-11-fe": (5199, 416, 244),
+    ]
+    /// Previous price and whole discount.
+    static let ofertas: [String: (Int, Int)] = [
+        "otr-oster-bvstdcs51b-013": (799, 13), "otr-taurus-belgica-up": (999, 20), "otr-oster-blst4108-013": (1199, 8),
+        "otr-oster-gcstbs3802": (799, 25), "otr-amazon-echo-show-5-3-gen": (2049, 7), "otr-amazon-echo-pop": (999, 10),
+        "tab-tcl-10-gen4": (4499, 7), "tab-tcl-11-fe": (5799, 10),
+    ]
+
+    private func store() -> CatalogoComercialStore {
+        var t = 1000.0
+        return CatalogoComercialStore(fuente: FuenteLocalCatalogo(archivo: nil), autorizado: { true },
+                                      autor: { ("uid1", "Admin") }, reloj: { t += 1; return t })
+    }
+
+    private var paquete: PaqueteImportacion { RecursosCatalogoReal.paquete(RecursosCatalogoReal.alta14) }
+
+    /// The 31 originals imported, confirmed and published (version 1), like production today.
+    private func storeConCatalogoPublicado() async throws -> CatalogoComercialStore {
+        let s = store()
+        await s.cargar()
+        try await s.importar(s.planImportacion(RecursosCatalogoReal.paquete()), reemplazarConflictos: false)
+        try await s.confirmar(s.porConfirmar.map(\.id))
+        try await s.publicar()
+        XCTAssertEqual(s.estado.publicados.count, 31)
+        return s
+    }
+
+    func testPaquete() {
+        let paquete = paquete
+        XCTAssertEqual(paquete.errores, [])
+        XCTAssertEqual(paquete.productos.count, 14)
+        XCTAssertEqual(Set(paquete.productos.map(\.id)), Set(Self.contado.keys).union(Self.tablets.keys), "Ids originales")
+        for p in paquete.productos {
+            XCTAssertEqual(p.categoria, .otros, p.id)
+            XCTAssertEqual(p.imagenURL, "", "Sin rutas en imagenURL: \(p.id)")
+            XCTAssertEqual(p.confirmado, false, p.id)
+            XCTAssertEqual(ValidacionComercial.errores(p), [], p.id)
+            XCTAssertFalse(p.plazoPendiente, p.id)
+            XCTAssertEqual(p.precioContado, Self.contado[p.id] ?? Self.tablets[p.id]?.0, p.id)
+        }
+        XCTAssertFalse(paquete.advertencias.contains { $0.contains("se recalcula") }, "Los descuentos del archivo ya son correctos")
+        // The file's display names that are not "marca modelo" are reported, not published.
+        let renombrados = Set(paquete.advertencias.filter { $0.contains("se publica como") }.map { String($0.prefix { $0 != ":" }) })
+        XCTAssertEqual(renombrados, Set(Self.contado.keys).union(["tab-xiaomi-redmi-pad-2"]).subtracting(["otr-amazon-echo-show-5-3-gen"]))
+    }
+
+    func testOnceDeContadoSinFinanciamiento() throws {
+        let productos = Dictionary(uniqueKeysWithValues: paquete.productos.map { ($0.id, $0) })
+        for id in Self.contado.keys {
+            let p = try XCTUnwrap(productos[id], id)
+            XCTAssertTrue(p.soloContado, id)
+            XCTAssertFalse(p.esTablet, id)
+            XCTAssertNil(p.semanasManual ?? p.engancheManual ?? p.pagoSemanalManual, id)
+            XCTAssertNil(CalculoComercial.financiamiento(p), id)
+            XCTAssertNil(PublicacionComercial.publico(p, ajustes: AjustesCatalogo())?.financiamiento, id)
+            XCTAssertTrue(p.notasInternas.contains("Solo de contado"), id)
+        }
+    }
+
+    func testTabletsConFormulaDeCelulares() throws {
+        let productos = Dictionary(uniqueKeysWithValues: paquete.productos.map { ($0.id, $0) })
+        for (id, valores) in Self.tablets {
+            let (precio, enganche, pago) = valores
+            let p = try XCTUnwrap(productos[id], id)
+            XCTAssertTrue(p.esTablet && p.formulaAutomatica && !p.soloContado, id)
+            XCTAssertEqual(CalculoComercial.enganche(precioContado: precio), enganche, id)
+            XCTAssertEqual(CalculoComercial.pagoSemanal(precioContado: precio), pago, id)
+            XCTAssertEqual([p.semanasManual, p.engancheManual, p.pagoSemanalManual], [52, enganche, pago], "Serialización v1 de borrador: \(id)")
+            XCTAssertEqual(CalculoComercial.financiamiento(p), Financiamiento(semanas: 52, enganche: enganche, pagoSemanal: pago, calculado: false), id)
+            XCTAssertTrue(p.notasInternas.contains("revisarla antes de publicar"), id)
+        }
+    }
+
+    func testDescuentos() {
+        for p in paquete.productos {
+            if let oferta = Self.ofertas[p.id] {
+                let (anterior, pct) = oferta
+                XCTAssertTrue(p.oferta.activa, p.id)
+                XCTAssertEqual(p.oferta.precioAnterior, anterior, p.id)
+                XCTAssertEqual(CalculoComercial.descuento(precioAnterior: anterior, precioActual: p.precioContado), pct, p.id)
+            } else {
+                XCTAssertFalse(p.oferta.activa, p.id)
+            }
+        }
+    }
+
+    func testImagenesYFichas() {
+        var archivos: Set<String> = []
+        for p in paquete.productos {
+            guard let img = RecursosCatalogoReal.imagenes(p.id) else { XCTFail("Sin galería: \(p.id)"); continue }
+            XCTAssertEqual(img.galeria.count, p.esTablet ? 3 : 2, p.id)
+            XCTAssertEqual(img.portada, img.galeria.first, p.id)
+            XCTAssertGreaterThanOrEqual(img.caracteristicas?.count ?? 0, 6, p.id)
+            XCTAssertTrue(img.caracteristicas?.allSatisfy { $0.count == 2 } == true, p.id)
+            for ruta in img.galeria {
+                XCTAssertTrue(ruta.hasPrefix("CatalogoComercialAlta14/assets/"), ruta)
+                XCTAssertNotNil(RecursosCatalogoReal.miniatura(ruta, lado: 64), "No se puede abrir \(ruta)")
+                archivos.insert(ruta)
+            }
+        }
+        XCTAssertEqual(archivos.count, 31)
+        XCTAssertNotNil(RecursosCatalogoReal.imagenes("cel-apple-iphone-15-128-gb"), "El mapa del catálogo real sigue disponible")
+    }
+
+    /// Incremental, idempotent, never overwrites earlier edits; tablets wait for the rules.
+    func testAltaIncrementalSobreElCatalogoPublicado() async throws {
+        let s = try await storeConCatalogoPublicado()
+        var editado = try XCTUnwrap(s.producto("cel-samsung-galaxy-a17-128-gb"))
+        editado.precioContado = 4799
+        editado.notasInternas = "Precio negociado en tienda"
+        try await s.guardar(editado)
+        let originales = s.estado.borradores
+        let historialPrevio = s.estado.historial
+
+        let plan = s.planImportacion(paquete)
+        XCTAssertEqual(plan.nuevos.count, 14)
+        XCTAssertEqual(plan.conflictos.count, 0)
+        XCTAssertEqual(plan.sinCambios.count, 0)
+        XCTAssertEqual(s.estado.borradores.count, 31, "La vista previa no escribe")
+        let importados = try await s.importar(plan, reemplazarConflictos: false)
+        XCTAssertEqual(importados, 14)
+        XCTAssertEqual(s.estado.borradores.count, 45)
+        for (id, p) in originales { XCTAssertEqual(s.producto(id), p, "Se conserva \(id)") }
+        XCTAssertEqual(Array(s.estado.historial.prefix(historialPrevio.count)), historialPrevio, "El historial anterior se conserva")
+        XCTAssertEqual(s.estado.historial.count - historialPrevio.count, 14)
+        XCTAssertTrue(s.estado.historial.suffix(14).allSatisfy { $0.accion == .importacion })
+        XCTAssertEqual(s.estado.publicados.count, 31, "Importar no publica")
+        XCTAssertEqual(s.estado.meta?.version, 1)
+
+        // Repeating both imports changes nothing and creates no duplicates.
+        let otra = s.planImportacion(paquete)
+        XCTAssertEqual(otra.nuevos.count, 0)
+        XCTAssertEqual(otra.sinCambios.count, 14)
+        let reimportados = try await s.importar(otra, reemplazarConflictos: false)
+        XCTAssertEqual(reimportados, 0)
+        let real = s.planImportacion(RecursosCatalogoReal.paquete())
+        XCTAssertEqual(real.nuevos.count, 0)
+        XCTAssertEqual(real.conflictos.map(\.id), ["cel-samsung-galaxy-a17-128-gb"])
+        try await s.importar(real, reemplazarConflictos: false)
+        XCTAssertEqual(s.producto("cel-samsung-galaxy-a17-128-gb")?.precioContado, 4799, "La edición no se pisa")
+        XCTAssertEqual(s.estado.borradores.count, 45)
+
+        // Preview: the 11 cash-only items need confirmation; the tablets are held back by the rules.
+        XCTAssertEqual(Set(s.porConfirmarPublicables.map(\.id)), Set(Self.contado.keys))
+        XCTAssertEqual(Set(s.bloqueadosPorReglas.map(\.id)), Set(Self.tablets.keys))
+        for id in Self.tablets.keys {
+            XCTAssertEqual(s.estadoWeb(try XCTUnwrap(s.producto(id))), .oculto("Requiere reglas"), id)
+            XCTAssertNotNil(ReglasPublicadas.bloqueo(try XCTUnwrap(s.producto(id))))
+        }
+        do {
+            try await s.publicar()
+            XCTFail("No se publica sin confirmar")
+        } catch {}
+        try await s.confirmar(Array(Self.contado.keys) + Array(Self.tablets.keys))
+        XCTAssertTrue(s.porConfirmar.isEmpty)
+        let d = s.diferencia
+        XCTAssertEqual(Set(d.altas.map(\.id)), Set(Self.contado.keys))
+        XCTAssertEqual(d.cambios.map(\.id), ["cel-samsung-galaxy-a17-128-gb"])
+        XCTAssertEqual(d.bajas.count, 0)
+        try await s.publicar()
+        XCTAssertEqual(s.estado.publicados.count, 42, "31 + 11; las tablets esperan la actualización de reglas")
+        XCTAssertEqual(s.estado.meta?.version, 2)
+        XCTAssertEqual(s.estado.meta?.totalProductos, 42)
+        XCTAssertEqual(s.estado.meta?.publicacionId, s.estado.historial.last?.id)
+        XCTAssertTrue(Self.tablets.keys.allSatisfy { s.estado.publicados[$0] == nil && s.producto($0) != nil })
+
+        let pub = try XCTUnwrap(s.estado.publicados["otr-oster-bvstdcs51b-013"])
+        XCTAssertEqual(pub.nombre, "Oster BVSTDCS51B-013")
+        XCTAssertEqual(pub.imagenURL, "")
+        XCTAssertNil(pub.financiamiento)
+        XCTAssertEqual(pub.oferta, OfertaPublica(precioAnterior: 799, descuentoPorcentaje: 13))
+        let json = String(decoding: try JSONEncoder().encode(s.estado.publicados), as: UTF8.self)
+        for privado in ["notasInternas", "confirmado", "visible", "Importado", "assets/", "caracteristicas", "Tablet:", "negociado", "semanasManual"] {
+            XCTAssertFalse(json.contains(privado), "Dato privado en el nodo público: \(privado)")
+        }
+    }
+
+    func testEdicionDePrecioDisponibilidadYVisibilidad() async throws {
+        let s = store()
+        await s.cargar()
+        try await s.importar(s.planImportacion(paquete), reemplazarConflictos: false)
+
+        // A tablet follows its cash price.
+        var tablet = try XCTUnwrap(s.producto("tab-xiaomi-redmi-pad-2"))
+        tablet.precioContado = 5299
+        try await s.guardar(tablet)
+        let guardada = try XCTUnwrap(s.producto("tab-xiaomi-redmi-pad-2"))
+        XCTAssertEqual([guardada.semanasManual, guardada.engancheManual, guardada.pagoSemanalManual], [52, 424, 248])
+        XCTAssertEqual(s.estado.historial.last?.cambios.map(\.campo), ["Precio de contado", "Enganche", "Pago semanal"])
+        // A hand-typed amount cannot drift from the formula.
+        var alterada = guardada
+        alterada.engancheManual = 1
+        XCTAssertFalse(ValidacionComercial.errores(alterada).isEmpty)
+        try await s.guardar(alterada)
+        XCTAssertEqual(s.producto("tab-xiaomi-redmi-pad-2")?.engancheManual, 424)
+
+        try await s.confirmar(s.porConfirmar.map(\.id))
+        XCTAssertNotNil(s.propuesto["otr-rca-rc-1025"])
+        try await s.cambiarDisponibilidad("otr-rca-rc-1025", a: .agotado)
+        XCTAssertNil(s.propuesto["otr-rca-rc-1025"], "Agotado se oculta")
+        try await s.cambiarDisponibilidad("otr-rca-rc-1025", a: .pocasPiezas)
+        XCTAssertEqual(s.propuesto["otr-rca-rc-1025"]?.disponibilidad, .pocasPiezas)
+        var oculto = try XCTUnwrap(s.producto("otr-kaiser-kxb-6020"))
+        oculto.visible = false
+        try await s.guardar(oculto)
+        XCTAssertNil(s.propuesto["otr-kaiser-kxb-6020"])
+        XCTAssertEqual(s.estadoWeb(oculto), .oculto("Oculto"))
+        try await s.alternarOferta("otr-amazon-echo-pop")
+        XCTAssertNil(s.propuesto["otr-amazon-echo-pop"]?.oferta)
+        var precio = try XCTUnwrap(s.producto("otr-oster-gcstbs3802"))
+        precio.precioContado = 649
+        try await s.guardar(precio)
+        XCTAssertEqual(s.propuesto["otr-oster-gcstbs3802"]?.oferta, OfertaPublica(precioAnterior: 799, descuentoPorcentaje: 19))
+        XCTAssertNil(s.propuesto["otr-oster-gcstbs3802"]?.financiamiento, "Sigue de contado")
+    }
+
+    func testBuscadorYFiltros() async throws {
+        let s = try await storeConCatalogoPublicado()
+        try await s.importar(s.planImportacion(paquete), reemplazarConflictos: false)
+        XCTAssertEqual(s.cuenta(nil), 45)
+        XCTAssertEqual(s.cuenta(.otros), 14)
+        XCTAssertEqual(s.cuenta(.celulares), 23)
+        XCTAssertEqual(Set(s.filtrar(categoria: nil, marca: nil, busqueda: "tablet").map(\.id)), Set(Self.tablets.keys))
+        XCTAssertEqual(s.filtrar(categoria: .otros, marca: "Kaiser", busqueda: "").count, 3)
+        XCTAssertEqual(s.filtrar(categoria: nil, marca: nil, busqueda: "belgica").count, 1, "Sin acentos")
+        XCTAssertEqual(s.filtrar(categoria: nil, marca: nil, busqueda: "cafetera").count, 1)
+        XCTAssertEqual(s.filtrar(categoria: nil, marca: "Xiaomi", busqueda: "").count, 6, "4 celulares + reloj + tablet")
+        XCTAssertEqual(s.marcas(de: .otros), ["Amazon", "Kaiser", "Oster", "RCA", "Taurus", "TCL", "Xiaomi"])
+        XCTAssertEqual(s.filtrar(categoria: .otros, marca: nil, busqueda: "solo contado").count, 11)
+    }
+
+    func testSoloAdministradores() async throws {
+        let s = CatalogoComercialStore(fuente: FuenteLocalCatalogo(archivo: nil), autorizado: { false },
+                                       autor: { ("asesor", "Asesor") }, reloj: { 1 })
+        await s.cargar()
+        do {
+            try await s.importar(s.planImportacion(paquete), reemplazarConflictos: false)
+            XCTFail("Un asesor no importa")
+        } catch {}
+        XCTAssertTrue(s.estado.borradores.isEmpty)
     }
 }
