@@ -2,7 +2,8 @@
 
 Estado (rama `claude/catalogo-comercial`, versión 2.3.0):
 - **La app ya usa Firebase** (`FuenteFirebaseCatalogo`). `FuenteLocalCatalogo` se conserva solo para las pruebas.
-- Las reglas del catálogo **todavía no están publicadas en producción**. Ver [`PUBLICAR-REGLAS.md`](PUBLICAR-REGLAS.md). Hasta publicarlas, el módulo muestra el aviso «Firebase rechazó la operación» y no escribe nada.
+- Las reglas del catálogo están **publicadas en producción desde el 18 dic 2026** (ver [`PUBLICAR-REGLAS.md`](PUBLICAR-REGLAS.md)); la primera publicación real tiene los 31 productos.
+- Alta incremental de 14 artículos (§10): importada como borradores; las 3 tablets esperan una decisión sobre las reglas.
 - La importación, la confirmación y la publicación son manuales. La app nunca publica sola.
 
 ## 1. Separación respecto a lo que ya existe
@@ -226,3 +227,34 @@ Qué cubren (32 pruebas):
 5. En `CatalogoComercialView`, cambiar `FuenteLocalCatalogo.compartida` por `FuenteFirebaseCatalogo(raiz: store.raiz)`.
 6. Hacer una primera publicación y verificar que el catálogo web la lee como describe este documento.
 7. Autorizar el paso a `main` para TestFlight.
+
+## 10. Alta incremental de 14 artículos (19 dic 2026)
+
+Paquete en `Recursos/CatalogoComercialAlta14` (`catalogo_14_articulos.json`, `fichas_y_galerias.json`, 31 imágenes) e
+instrucciones originales en [`alta-14-articulos/LEEME_PARA_CODE.md`](alta-14-articulos/LEEME_PARA_CODE.md). Se importa
+desde **Catálogo comercial → ⋯ → Importar… → Alta de 14 artículos**, con la misma vista previa y confirmación.
+
+- **Incremental e idempotente:** solo agrega los ID que no existen. Repetirla no duplica nada; un ID existente con otros
+  datos aparece como conflicto y se conserva salvo que el administrador elija reemplazarlo. Los 31 productos, sus ediciones,
+  el historial y los registros de publicación no se tocan.
+- **11 de contado** (`otr-…`): sin `financiamiento` en el nodo público ni importes en el borrador. La app los marca como
+  «Solo contado».
+- **3 tablets** (`tab-…`, categoría `otros`): 52 semanas con la fórmula de celulares, guardadas en `semanasManual`,
+  `engancheManual` y `pagoSemanalManual` y publicadas con `calculado: false`, como admite el esquema v1. Si cambia el precio
+  de contado, la app las recalcula. Redmi Pad 2 $4,999 → $400 / $234; TCL 10 Gen 4 $4,199 → $336 / $197;
+  TCL 11 FE $5,199 → $416 / $244.
+- **Imágenes y fichas:** solo se muestran en la app para revisar. `imagenURL` se publica vacío y la web usa sus galerías por ID.
+- **Nombre publicado:** las reglas exigen `nombre = marca + " " + modelo`, y la app siempre lo genera así. En 11 artículos el
+  archivo trae un nombre comercial distinto (p. ej. «Cafetera Oster BVSTDCS51B-013»); se publica «Oster BVSTDCS51B-013» y la
+  vista previa de importación lo avisa.
+
+### Incompatibilidad: los ID `tab-`
+La regla de `productos/$id` exige que un producto de `otros` empiece con `otr-`. Una publicación que incluya una tablet `tab-`
+sería rechazada completa. Por eso `ReglasPublicadas` (en `CatalogoComercial.swift`) retiene en borrador lo que las reglas
+vigentes no aceptan, la vista previa lo explica, y el resto se publica: **31 + 11 = 42 productos**. Para llegar a 45 hay dos
+caminos, ambos requieren autorización:
+
+1. Ajustar una cláusula de las reglas para aceptar `tab-` en `otros`. La propuesta está en
+   [`propuesta-tablets/`](propuesta-tablets/LEEME.md) y pasa las 37 pruebas (`npm run test:tablets`).
+2. Cambiar los ID de las tablets a `otr-…`, lo que obliga a cambiar también la web, que asocia las fotos por ID.
+
