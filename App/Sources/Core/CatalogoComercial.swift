@@ -332,10 +332,22 @@ enum ValidacionComercial {
 
 /// What the rules currently published in Firebase accept in `catalogo_comercial_publico`.
 /// A product they would reject stays as a draft instead of making the whole (atomic)
-/// publication fail. Change only after the rules in production have been updated.
+/// publication fail.
 enum ReglasPublicadas {
+    static let claveTablets = "catalogoComercial.reglasAdmitenTablets"
+
+    /// Turned on by an administrator, on this device, once the rules that accept `tab-` ids in
+    /// "Otros artículos" are published. Off by default. If it is turned on too early, Firebase
+    /// rejects the whole publication and nothing is written.
+    static var admiteTablets: Bool {
+        get { UserDefaults.standard.bool(forKey: claveTablets) }
+        set { UserDefaults.standard.set(newValue, forKey: claveTablets) }
+    }
+
     /// Id prefixes accepted for each category (`$id.beginsWith(...)` in the rules).
-    static func prefijos(_ c: CategoriaComercial) -> [String] { [c.prefijo + "-"] }
+    static func prefijos(_ c: CategoriaComercial) -> [String] {
+        c == .otros && admiteTablets ? [c.prefijo + "-", CalculoComercial.prefijoTablet] : [c.prefijo + "-"]
+    }
 
     static func bloqueo(_ p: ProductoComercial) -> String? {
         guard !prefijos(p.categoria).contains(where: { p.id.hasPrefix($0) }) else { return nil }

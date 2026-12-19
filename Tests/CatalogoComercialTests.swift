@@ -204,6 +204,14 @@ final class PublicacionComercialTests: XCTestCase {
         XCTAssertNil(PublicacionComercial.publico(tablet, ajustes: AjustesCatalogo()))
         let tabEnPantallas = ProductoComercial(id: "tab-x", categoria: .pantallas, marca: "TCL", modelo: "11 FE", precioContado: 5199)
         XCTAssertFalse(tabEnPantallas.esTablet, "tab- solo identifica tablets dentro de Otros artículos")
+        // Once the administrator says the new rules are published, tablets are published too.
+        ReglasPublicadas.admiteTablets = true
+        defer { ReglasPublicadas.admiteTablets = false }
+        XCTAssertNil(ReglasPublicadas.bloqueo(tablet))
+        XCTAssertEqual(PublicacionComercial.publico(tablet, ajustes: AjustesCatalogo())?.financiamiento,
+                       Financiamiento(semanas: 52, enganche: 416, pagoSemanal: 244, calculado: false))
+        XCTAssertNotNil(ReglasPublicadas.bloqueo(sinPrefijo), "Sigue sin aceptar otros prefijos")
+        XCTAssertNotNil(ReglasPublicadas.bloqueo(tabEnPantallas), "tab- solo en Otros artículos")
         for c in CategoriaComercial.allCases {
             let id = IdComercial.nuevo(categoria: c, marca: "Marca", modelo: "Modelo", existentes: [])
             XCTAssertNil(ReglasPublicadas.bloqueo(ProductoComercial(id: id, categoria: c, marca: "Marca", modelo: "Modelo", precioContado: 100)), id)

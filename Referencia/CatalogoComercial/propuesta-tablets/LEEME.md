@@ -26,8 +26,19 @@ público v1. `reglas-combinadas-con-tablets.json` es el archivo completo resulta
 variante: todo lo anterior sigue igual, se publican los 45 productos, y `tab-` sigue rechazándose
 fuera de `otros` o con `calculado: true`.
 
-## Si se autoriza
-1. Respaldar las reglas actuales y comprobar que no cambiaron.
-2. Publicar `reglas-combinadas-con-tablets.json` desde la consola.
-3. En la app, `ReglasPublicadas.prefijos` debe aceptar `tab-` en `otros` (cambio de una línea,
-   con nueva compilación); hasta entonces la app no intenta publicar las tablets.
+## Qué no cambia
+- Ninguna regla de Centro de Datos (`ca_*`): idénticas a la copia revisada.
+- Ningún `.read` ni `.write`: quién puede leer o escribir es exactamente igual. El cambio está dentro de un
+  `.validate`, que solo decide qué datos son válidos.
+- Las demás categorías siguen exigiendo su prefijo; `tab-` solo vale con `categoria: "otros"`; la fórmula,
+  los campos permitidos, el historial y el registro obligatorio de cada publicación quedan igual.
+
+## Cómo publicarla (cuando lo revisemos)
+1. Copiar las reglas actuales de la consola y enviármelas para comprobar que no cambiaron desde la revisión.
+2. Guardar ese respaldo.
+3. Publicar `reglas-combinadas-con-tablets.json`.
+4. En la app (2.3.0, compilación con el alta de 14): ⋯ → «Las reglas ya admiten tablets». Es un ajuste del
+   dispositivo, apagado por omisión; no hace falta otra compilación. Si se activara antes de publicar las reglas,
+   Firebase rechazaría la publicación completa sin escribir nada.
+5. Revertir = volver a pegar el respaldo y apagar el ajuste; las tablets publicadas se retirarían en la siguiente
+   publicación.

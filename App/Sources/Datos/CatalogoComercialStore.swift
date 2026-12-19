@@ -250,7 +250,10 @@ final class CatalogoComercialStore: ObservableObject {
         if error is ErrorAdmin { return error.localizedDescription }
         let texto = error.localizedDescription
         if texto.localizedCaseInsensitiveContains("permission") {
-            return "Firebase rechazó la operación. Revisa que las reglas del catálogo comercial estén publicadas y que tu usuario sea administrador activo."
+            let tablets = ReglasPublicadas.admiteTablets
+                ? " Si activaste «Las reglas ya admiten tablets», confirma que esas reglas ya estén publicadas o desactívalo."
+                : ""
+            return "Firebase rechazó la operación. Revisa que las reglas del catálogo comercial estén publicadas y que tu usuario sea administrador activo." + tablets
         }
         return texto
     }

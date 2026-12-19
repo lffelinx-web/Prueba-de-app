@@ -29,6 +29,7 @@ private struct ContenidoCatalogoComercial: View {
     @State private var editando: ProductoEditable?
     @State private var viendoPublicacion = false
     @State private var importando: RecursosCatalogoReal.Lote?
+    @AppStorage(ReglasPublicadas.claveTablets) private var reglasAdmitenTablets = false
     @State private var soloPendientes = false
     @State private var confirmacion: Confirmacion?
 
@@ -171,6 +172,17 @@ private struct ContenidoCatalogoComercial: View {
                         accion { try await catalogo.guardarAjustes(a) }
                     })) {
                         Label("Ocultar agotados en la web", systemImage: "eye.slash")
+                    }
+                    Toggle(isOn: Binding(get: { reglasAdmitenTablets }, set: { valor in
+                        if valor {
+                            confirmacion = Confirmacion(titulo: "Publicar tablets", mensaje: "Actívalo solo si las reglas de Firebase que aceptan identificadores tab- ya están publicadas. Si no lo están, Firebase rechazará la publicación completa y no se escribirá nada.", boton: "Ya están publicadas") {
+                                reglasAdmitenTablets = true
+                            }
+                        } else {
+                            reglasAdmitenTablets = false
+                        }
+                    })) {
+                        Label("Las reglas ya admiten tablets", systemImage: "lock.open")
                     }
                     if catalogo.fuente.esLocal {
                         Divider()
@@ -699,7 +711,7 @@ private struct PublicacionCatalogoView: View {
 
                 if !bloqueados.isEmpty {
                     Section {
-                        Label("\(bloqueados.count) producto\(bloqueados.count == 1 ? "" : "s") no se publica\(bloqueados.count == 1 ? "" : "n") todavía: las reglas de Firebase vigentes no admiten su identificador. Quedan como borradores; el resto sí se publica.", systemImage: "lock.fill")
+                        Label("\(bloqueados.count) producto\(bloqueados.count == 1 ? "" : "s") no se publica\(bloqueados.count == 1 ? "" : "n") todavía: las reglas de Firebase vigentes no admiten su identificador. Quedan como borradores; el resto sí se publica. Cuando publiques las reglas nuevas, activa «Las reglas ya admiten tablets» en el menú ⋯.", systemImage: "lock.fill")
                             .font(Tipo.detalle).foregroundStyle(Tema.advertencia)
                         ForEach(bloqueados) { Text($0.nombreCompleto).font(Tipo.detalle).foregroundStyle(Tema.apagado) }
                     }
