@@ -68,6 +68,11 @@ enum Reglas {
 
     // MARK: - Automatic maintenance (administrator only)
 
+    /// Longest plazo the app computes dates for (about 20 years).
+    static let semanasMaximas = 1040
+    /// Largest macropesos amount accepted, far above any real balance.
+    static let macropesosMaximos: Double = 10_000_000
+
     struct NotificacionNueva {
         let tipo: String
         let datos: [String: JSON]

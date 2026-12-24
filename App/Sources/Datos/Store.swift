@@ -88,6 +88,8 @@ final class Store: ObservableObject {
     private var notificacionesCargadas = false
     private var notificacionesOcultas: Set<String> = []
     private var notificacionesPendientes: Set<String> = []
+    /// "tipo|clienteId" of notices dismissed in this session: not created again until the next sign-in.
+    private var notificacionesDescartadas: Set<String> = []
     private var epoca = 0
 
     var esAdmin: Bool { acceso?.esAdmin == true }
@@ -137,6 +139,7 @@ final class Store: ObservableObject {
         notificacionesCargadas = false
         notificacionesOcultas = []
         notificacionesPendientes = []
+        notificacionesDescartadas = []
         diferenciasClientes = Diferencias(tabla: "ca_clientes", base: [:], claves: [:], revisiones: [:])
         guardando = false
         pinHash = nil
@@ -258,8 +261,11 @@ final class Store: ObservableObject {
             }
             .sorted { $0.ts > $1.ts }
             self.notificacionesPendientes = []
+            // Maintenance runs on client changes; here only once, when notifications first load.
+            // Re-running it on every notification change recreated a notice right after it was dismissed.
+            let primeraCarga = !self.notificacionesCargadas
             self.notificacionesCargadas = true
-            self.mantenimientoAutomatico()
+            if primeraCarga { self.mantenimientoAutomatico() }
         }
         escuchar("ca_clientes") { [weak self] snap in self?.recibirClientes(snap) }
         escuchar("ca_recordatorios_plantillas/\(usuarioId)") { [weak self] snap in
@@ -268,16 +274,25 @@ final class Store: ObservableObject {
         escuchar("ca_mensajes_pred/\(usuarioId)") { [weak self] snap in
             self?.mensajesPredeterminados = JSON(firebase: snap.value).object ?? [:]
         }
-        escuchar("ca_catalogo_productos") { [weak self] snap in
+        escuchar("ca_catalogo_productos", { [weak self] snap in
             let datos = Catalogo.leer(JSON(firebase: snap.value))
             self?.catalogoProductos = datos.planos
             self?.catalogoMarcas = datos.marcas
-        }
+        }, error: { [weak self] _ in
+            self?.avisar("No se pudo cargar el catálogo de productos.", advertencia: true)
+        })
 
-        raiz.child("ca_pins").child(usuarioId).observeSingleEvent(of: .value) { [weak self] snap in
-            self?.pinHash = snap.value as? String
-            self?.pinCargado = true
-        }
+        // Only the session that asked uses the answer; a failed read never counts as "no PIN"
+        // (that would ask to create a new one over the existing PIN).
+        let epocaActual = epoca
+        raiz.child("ca_pins").child(usuarioId).observeSingleEvent(of: .value, with: { [weak self] snap in
+            guard let self, self.epoca == epocaActual else { return }
+            self.pinHash = snap.value as? String
+            self.pinCargado = true
+        }, withCancel: { [weak self] _ in
+            guard let self, self.epoca == epocaActual else { return }
+            self.cerrarSesion(mensaje: "No se pudo cargar tu PIN. Revisa tu conexión e inténtalo de nuevo.")
+        })
     }
 
     /// Children in database order, whether the node is stored as an object or as an array.
@@ -295,6 +310,8 @@ final class Store: ObservableObject {
         for (clave, valor) in hijos(snap) {
             let cliente = Cliente(raw: valor.object ?? [:]).normalizado()
             lista.append(cliente)
+            // A record without an id cannot be matched on save; it is shown but never diffed or deleted.
+            guard !cliente.id.isEmpty else { continue }
             base[cliente.id] = cliente.raw
             claves[cliente.id] = clave
             revisiones[cliente.id] = valor["_rev"]?.int ?? 0
@@ -324,18 +341,28 @@ final class Store: ObservableObject {
         let epocaActual = epoca
         guardando = true
         defer { if epoca == epocaActual { guardando = false } }
+        let escritura = Task { try await actualizar(updates) }
+        guard await Espera.termina(escritura, antesDe: Store.limiteGuardado) else {
+            // Offline: the change is already applied locally and Firebase sends it on reconnect.
+            // The app is not kept blocked; the outcome is reported when the server answers.
+            if !silencioso { avisar("Sin conexión: el cambio quedó pendiente y se enviará al reconectar.", advertencia: true) }
+            Task { [weak self] in
+                do {
+                    try await escritura.value
+                    guard let self, self.epoca == epocaActual else { return }
+                    _ = await self.auditar("cambio_confirmado", detalles: Store.detallesAuditoria(cambios))
+                    if !silencioso { self.avisar("✓ Cambio pendiente guardado") }
+                } catch {
+                    guard let self, self.epoca == epocaActual else { return }
+                    if let snap = try? await self.leer("ca_clientes") { self.recibirClientes(snap) }
+                    self.avisar("No se guardó el cambio pendiente. \(error.localizedDescription)", advertencia: true)
+                }
+            }
+            return true
+        }
         do {
-            try await actualizar(updates)
-            let auditado = await auditar("cambio_confirmado", detalles: .object([
-                "tabla": "ca_clientes",
-                "registros": .array(cambios.map { cambio in
-                    .object([
-                        "id": .string(cambio.id),
-                        "accion": .string(cambio.accion.rawValue),
-                        "campos": .array(cambio.campos.map(JSON.string)),
-                    ])
-                }),
-            ]))
+            try await escritura.value
+            let auditado = await auditar("cambio_confirmado", detalles: Store.detallesAuditoria(cambios))
             guard epoca == epocaActual else { return true }
             if !silencioso || !auditado {
                 avisar(auditado ? "✓ Guardado confirmado" : "Datos guardados; no se pudo registrar la auditoría.", advertencia: !auditado)
@@ -348,6 +375,21 @@ final class Store: ObservableObject {
             avisar("No se guardó el cambio. \(error.localizedDescription) Recarga los datos y vuelve a intentarlo.", advertencia: true)
             return false
         }
+    }
+
+    static let limiteGuardado: Duration = .seconds(15)
+
+    static func detallesAuditoria(_ cambios: [Diferencias.Cambio]) -> JSON {
+        .object([
+            "tabla": "ca_clientes",
+            "registros": .array(cambios.map { cambio in
+                .object([
+                    "id": .string(cambio.id),
+                    "accion": .string(cambio.accion.rawValue),
+                    "campos": .array(cambio.campos.map(JSON.string)),
+                ])
+            }),
+        ])
     }
 
     /// Append-only audit entry, as the web app writes it.
@@ -410,7 +452,7 @@ final class Store: ObservableObject {
         let clienteId = datos["clienteId"]?.text
         let clave = tipo + "|" + (clienteId ?? "")
         guard !notificaciones.contains(where: { !$0.leida && $0.tipo == tipo && $0.clienteId == clienteId }),
-              !notificacionesPendientes.contains(clave) else { return }
+              !notificacionesPendientes.contains(clave), !notificacionesDescartadas.contains(clave) else { return }
         notificacionesPendientes.insert(clave)
         var valor = datos
         valor["tipo"] = .string(tipo)
@@ -426,6 +468,9 @@ final class Store: ObservableObject {
 
     /// Advisors only hide shared notifications on this device; the administrator deletes them.
     func eliminarNotificacion(_ id: String) {
+        if let n = notificaciones.first(where: { $0.id == id }) {
+            notificacionesDescartadas.insert(n.tipo + "|" + (n.clienteId ?? ""))
+        }
         if esAdmin {
             raiz.child("ca_notificaciones").child(id).removeValue()
         } else {

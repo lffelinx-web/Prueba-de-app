@@ -191,7 +191,7 @@ struct AjustesView: View {
             Section("Seguridad") {
                 if Biometria.disponible {
                     Toggle(isOn: Binding(
-                        get: { faceIDActivo },
+                        get: { faceIDActivo && DuenoBiometria.puedeUsar(store.usuario?.username) },
                         set: { activar in
                             if activar {
                                 contrasena = ""

@@ -422,9 +422,8 @@ private struct ModelosMarcaView: View {
                     Text(modelos[i])
                         .swipeActions {
                             Button("Eliminar", role: .destructive) {
-                                var lista = modelos
-                                lista.remove(at: i)
-                                Task { try? await store.guardarModelosMarca(categoria: categoria, marca: marca, modelos: lista) }
+                                let modelo = modelos[i]
+                                Task { try? await store.guardarModelosMarca(categoria: categoria, marca: marca, cambio: .eliminar(modelo)) }
                             }
                         }
                 }
@@ -441,7 +440,7 @@ private struct ModelosMarcaView: View {
             FormularioNombre(titulo: "Nuevo modelo", etiqueta: "Modelo", inicial: "") { modelo in
                 guard !modelo.isEmpty else { throw ErrorAdmin("Escribe un modelo.") }
                 guard !modelos.contains(where: { $0.lowercased() == modelo.lowercased() }) else { throw ErrorAdmin("Ese modelo ya existe.") }
-                try await store.guardarModelosMarca(categoria: categoria, marca: marca, modelos: modelos + [modelo])
+                try await store.guardarModelosMarca(categoria: categoria, marca: marca, cambio: .agregar(.string(modelo)))
                 store.avisar("✓ Modelo agregado")
             }
             .capaDeEstado()
@@ -481,9 +480,8 @@ private struct ModelosProductoView: View {
                     .onTapGesture { if esAccesorios { editando = ModeloEditado(id: i) } }
                     .swipeActions {
                         Button("Eliminar", role: .destructive) {
-                            var lista = modelos
-                            lista.remove(at: i)
-                            Task { try? await store.guardarModelosProducto(categoria: categoria, modelos: lista) }
+                            let modelo = nombre(modelos[i])
+                            Task { try? await store.guardarModelosProducto(categoria: categoria, cambio: .eliminar(modelo)) }
                         }
                     }
                 }
@@ -507,20 +505,17 @@ private struct ModelosProductoView: View {
                 guardar: { modelo in
                     guard !modelo.isEmpty else { throw ErrorAdmin("Escribe un modelo.") }
                     guard !modelos.contains(where: { nombre($0).lowercased() == modelo.lowercased() }) else { throw ErrorAdmin("Ese modelo ya existe.") }
-                    try await store.guardarModelosProducto(categoria: categoria, modelos: modelos + [.string(modelo)])
+                    try await store.guardarModelosProducto(categoria: categoria, cambio: .agregar(.string(modelo)))
                     store.avisar("✓ Modelo agregado")
                 },
                 guardarConPrecio: { modelo, precio in
                     guard !modelo.isEmpty else { throw ErrorAdmin("Escribe un modelo.") }
-                    var lista = modelos
                     let valor = JSON.object(["nombre": .string(modelo), "precio": .number(precio)])
-                    if item.id >= 0, item.id < lista.count {
-                        lista[item.id] = valor
+                    if let existente {
+                        try await store.guardarModelosProducto(categoria: categoria, cambio: .reemplazar(nombre(existente), por: valor))
                     } else {
-                        guard !modelos.contains(where: { nombre($0).lowercased() == modelo.lowercased() }) else { throw ErrorAdmin("Ese modelo ya existe.") }
-                        lista.append(valor)
+                        try await store.guardarModelosProducto(categoria: categoria, cambio: .agregar(valor))
                     }
-                    try await store.guardarModelosProducto(categoria: categoria, modelos: lista)
                     store.avisar("✓ Guardado")
                 }
             )
@@ -742,7 +737,7 @@ struct CambiarContrasenaView: View {
         defer { guardando = false }
         do {
             try await store.cambiarContrasena(actual: actual, nueva: nueva)
-            if faceIDActivo, let usuario = store.usuario {
+            if faceIDActivo, let usuario = store.usuario, DuenoBiometria.puedeUsar(usuario.username) {
                 Llavero.guardar(usuario: usuario.username.lowercased(), contrasena: nueva)
             }
             store.avisar("✓ Contraseña actualizada")

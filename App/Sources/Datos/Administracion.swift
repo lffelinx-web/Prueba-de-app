@@ -159,15 +159,11 @@ extension Store {
     // MARK: - Catalogues
 
     /// Celulares and Pantallas: `ca_catalogo_productos/<categoria>/<marca>`.
-    func guardarModelosMarca(categoria: String, marca: String, modelos: [String]) async throws {
+    func guardarModelosMarca(categoria: String, marca: String, cambio: Catalogo.Cambio) async throws {
         guard esAdmin else { throw ErrorAdmin("Solo administradores.") }
         guard Catalogo.conMarca.contains(categoria) else { throw ErrorAdmin("Categoría sin marcas.") }
-        let nodo = raiz.child("ca_catalogo_productos").child(categoria)
-        // A flat list left from before brands is replaced by the brand map.
-        if catalogoMarcas[categoria]?.isEmpty ?? true {
-            try await escribir(nodo, [marca: modelos])
-        } else {
-            try await escribir(nodo.child(marca), modelos.isEmpty ? nil : modelos)
+        try await transaccion(raiz.child("ca_catalogo_productos").child(categoria)) { actual in
+            try Catalogo.aplicar(cambio, marca: marca, en: actual)
         }
     }
 
@@ -177,9 +173,43 @@ extension Store {
     }
 
     /// Accessories are stored as `{nombre, precio}`; the other categories as plain names.
-    func guardarModelosProducto(categoria: String, modelos: [JSON]) async throws {
+    func guardarModelosProducto(categoria: String, cambio: Catalogo.Cambio) async throws {
         guard esAdmin else { throw ErrorAdmin("Solo administradores.") }
-        try await escribir(raiz.child("ca_catalogo_productos").child(categoria), JSON.array(modelos).firebaseValue)
+        try await transaccion(raiz.child("ca_catalogo_productos").child(categoria)) { actual in
+            .array(try Catalogo.aplicar(cambio, a: actual.list ?? []))
+        }
+    }
+
+    /// Applies `cambio` to the value stored on the server (Firebase retries it if someone else
+    /// wrote in between), so a list that had not loaded yet or was edited elsewhere is not overwritten.
+    private func transaccion(_ ref: DatabaseReference, _ cambio: @escaping (JSON) throws -> JSON) async throws {
+        try await withCheckedThrowingContinuation { (continuacion: CheckedContinuation<Void, Error>) in
+            var fallo: Error?
+            ref.runTransactionBlock({ datos in
+                let actual = JSON(firebase: datos.value)
+                do {
+                    let nuevo = try cambio(actual)
+                    fallo = nil
+                    datos.value = nuevo == .null ? nil : nuevo.firebaseValue
+                    return .success(withValue: datos)
+                } catch {
+                    fallo = error
+                    // Firebase may first run the block without the server's value: leaving it
+                    // unchanged makes it run again with the real one instead of giving up.
+                    return actual == .null ? .success(withValue: datos) : .abort()
+                }
+            }, andCompletionBlock: { error, guardado, _ in
+                if let error {
+                    continuacion.resume(throwing: error)
+                } else if let fallo {
+                    continuacion.resume(throwing: fallo)
+                } else if !guardado {
+                    continuacion.resume(throwing: fallo ?? ErrorAdmin("No se pudo guardar."))
+                } else {
+                    continuacion.resume()
+                }
+            }, withLocalEvents: false)
+        }
     }
 
     // MARK: - Blocking days and sent marks

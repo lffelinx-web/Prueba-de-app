@@ -56,7 +56,9 @@ enum Llavero {
         var consulta = base
         consulta[kSecValueData as String] = datos
         consulta[kSecAttrAccessControl as String] = acceso
-        return SecItemAdd(consulta as CFDictionary, nil) == errSecSuccess
+        guard SecItemAdd(consulta as CFDictionary, nil) == errSecSuccess else { return false }
+        DuenoBiometria.guardar(usuario)
+        return true
     }
 
     static func leer(con contexto: LAContext) -> (usuario: String, contrasena: String)? {
@@ -83,6 +85,7 @@ enum Llavero {
 
     static func borrar() {
         SecItemDelete(base as CFDictionary)
+        DuenoBiometria.guardar(nil)
     }
 }
 

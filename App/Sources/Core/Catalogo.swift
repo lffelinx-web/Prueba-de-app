@@ -43,4 +43,43 @@ enum Catalogo {
         if !resto.isEmpty { partes.append(resto) }
         return partes.joined(separator: " ")
     }
+
+    // MARK: - Changes applied to the catalogue as it is in Firebase
+
+    /// One change to a list of models. It is applied inside a transaction to the value currently
+    /// stored, so a model added by someone else (or a list that had not loaded yet) is never lost.
+    enum Cambio: Equatable {
+        case agregar(JSON)
+        case eliminar(String)
+        case reemplazar(String, por: JSON)
+    }
+
+    static func nombre(_ modelo: JSON) -> String { modelo["nombre"]?.text ?? modelo.text ?? "" }
+
+    private static func mismo(_ a: String, _ b: String) -> Bool { a.lowercased() == b.lowercased() }
+
+    static func aplicar(_ cambio: Cambio, a lista: [JSON]) throws -> [JSON] {
+        var lista = lista
+        switch cambio {
+        case .agregar(let modelo):
+            guard !lista.contains(where: { mismo(nombre($0), nombre(modelo)) }) else { throw ErrorAdmin("Ese modelo ya existe.") }
+            lista.append(modelo)
+        case .eliminar(let modelo):
+            lista.removeAll { mismo(nombre($0), modelo) }
+        case .reemplazar(let anterior, let modelo):
+            guard let i = lista.firstIndex(where: { mismo(nombre($0), anterior) }) else { throw ErrorAdmin("Ese modelo ya no existe; vuelve a abrir la lista.") }
+            guard !lista.indices.contains(where: { $0 != i && mismo(nombre(lista[$0]), nombre(modelo)) }) else { throw ErrorAdmin("Ese modelo ya existe.") }
+            lista[i] = modelo
+        }
+        return lista
+    }
+
+    /// Celulares and Pantallas: the change goes into one brand. A legacy flat list (before brands)
+    /// or an empty node becomes the brand map; other brands are always kept.
+    static func aplicar(_ cambio: Cambio, marca: String, en categoria: JSON) throws -> JSON {
+        var marcas = categoria.object ?? [:]
+        let modelos = try aplicar(cambio, a: marcas[marca]?.list ?? [])
+        marcas[marca] = modelos.isEmpty ? nil : .array(modelos)
+        return .object(marcas)
+    }
 }

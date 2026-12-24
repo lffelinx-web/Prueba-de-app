@@ -246,6 +246,7 @@ struct LoginView: View {
     private func entrarConBiometria() async {
         guard let contexto = await Biometria.autenticar("Entra a Centro de datos"),
               let credenciales = Llavero.leer(con: contexto) else { return }
+        DuenoBiometria.guardar(credenciales.usuario)
         usuario = credenciales.usuario
         contrasena = credenciales.contrasena
         await entrar(conBiometria: true)
@@ -268,11 +269,18 @@ struct LoginView: View {
         do {
             try await store.iniciarSesion(usuario: nombre, contrasena: contrasena)
             intentos = 0
-            if faceIDActivo {
-                // Keeps the stored password current when it was typed by hand.
-                if !conBiometria { Llavero.guardar(usuario: nombre, contrasena: contrasena) }
-            } else if !faceIDPreguntado, Biometria.disponible {
-                bloqueo.credencialesParaBiometria = (nombre, contrasena)
+            if !conBiometria {
+                switch DuenoBiometria.accionTrasIniciarSesion(usuario: nombre, faceIDActivo: faceIDActivo,
+                                                              preguntado: faceIDPreguntado, disponible: Biometria.disponible) {
+                case .actualizar:
+                    // Keeps the stored password current when its own user typed it by hand.
+                    Llavero.guardar(usuario: nombre, contrasena: contrasena)
+                case .ofrecer:
+                    // Another user's password never replaces the stored one without asking.
+                    bloqueo.credencialesParaBiometria = (nombre, contrasena)
+                case .nada:
+                    break
+                }
             }
             contrasena = ""
         } catch {

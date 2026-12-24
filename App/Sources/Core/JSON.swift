@@ -68,7 +68,8 @@ enum JSON: Equatable {
         }
     }
 
-    var int: Int? { number.map { Int($0) } }
+    /// nil for values that do not fit an Int (NaN, infinite or huge), instead of crashing.
+    var int: Int? { number.flatMap { Int(exactly: $0.rounded(.towardZero)) } }
 
     /// JavaScript truthiness, which the web app relies on for flags like `inhabilitado`.
     var truthy: Bool {

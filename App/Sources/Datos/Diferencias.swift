@@ -23,7 +23,7 @@ struct Diferencias {
     func calcular(_ filas: [[String: JSON]]) -> (cambios: [Cambio], updates: [String: Any]) {
         var despues: [String: [String: JSON]] = [:]
         for fila in filas {
-            guard let id = fila["id"]?.text else { continue }
+            guard let id = fila["id"]?.text, !id.isEmpty else { continue }
             despues[id] = fila
         }
 
@@ -39,6 +39,8 @@ struct Diferencias {
                 updates[ruta] = JSON.object(valor).firebaseValue
                 cambios.append(Cambio(id: id, accion: .create, campos: []))
             case (_?, nil):
+                // Only a record that really left the list is deleted (never one without an id).
+                guard !id.isEmpty else { continue }
                 updates[ruta] = NSNull()
                 cambios.append(Cambio(id: id, accion: .delete, campos: []))
             case (let antes?, let ahora?):
@@ -64,5 +66,38 @@ struct Diferencias {
             }
         }
         return (cambios, updates)
+    }
+}
+
+/// Applies what a long flow changed in its own copy of the clients (`inicial` → `final`) onto the
+/// clients as they are now (`actual`), field by field. Records the flow did not touch keep their
+/// current values, so a prospect created or a client edited by someone else in the meantime is
+/// neither deleted nor reverted.
+enum Rebase {
+    static func aplicar(inicial: [Cliente], final: [Cliente], sobre actual: [Cliente]) -> [Cliente] {
+        func mapa(_ lista: [Cliente]) -> [String: Cliente] {
+            var m: [String: Cliente] = [:]
+            for c in lista where !c.id.isEmpty { m[c.id] = c }
+            return m
+        }
+        let antes = mapa(inicial), despues = mapa(final)
+        var resultado = actual
+        var indice: [String: Int] = [:]
+        for (i, c) in resultado.enumerated() where !c.id.isEmpty { indice[c.id] = i }
+
+        for c in final where !c.id.isEmpty {
+            guard let original = antes[c.id] else {
+                // Created by the flow.
+                if let i = indice[c.id] { resultado[i] = c } else { indice[c.id] = resultado.count; resultado.append(c) }
+                continue
+            }
+            guard original.raw != c.raw, let i = indice[c.id] else { continue }   // untouched, or deleted meanwhile
+            for campo in Set(original.raw.keys).union(c.raw.keys) where original.raw[campo] != c.raw[campo] {
+                resultado[i].raw[campo] = c.raw[campo]
+            }
+        }
+        let retirados = Set(antes.keys).subtracting(despues.keys)
+        if !retirados.isEmpty { resultado.removeAll { retirados.contains($0.id) } }
+        return resultado
     }
 }
