@@ -90,7 +90,7 @@ final class CorreccionesTests: XCTestCase {
         return c
     }
 
-    func testReferenciasSinCambioNoTocanProspectoVinculadoAMano() {
+    @MainActor func testReferenciasSinCambioNoTocanProspectoVinculadoAMano() {
         let refs = [Referencia(nombre: "Ana", tel: "1111111111"), Referencia(nombre: "Beto", tel: "2222222222")]
         let original = [
             cliente(titular, ["categoria": "activos"]),
@@ -103,7 +103,7 @@ final class CorreccionesTests: XCTestCase {
         XCTAssertEqual(lista.map(\.raw), original.map(\.raw))
     }
 
-    func testReferenciaEditadaActualizaSuPropioProspecto() {
+    @MainActor func testReferenciaEditadaActualizaSuPropioProspecto() {
         var lista = [
             cliente(titular, ["categoria": "activos"]),
             referencia("manual", "Carla", "3333333333", origen: "Manual"),
@@ -121,7 +121,7 @@ final class CorreccionesTests: XCTestCase {
         XCTAssertEqual(lista[3].tel, "4444444444")
     }
 
-    func testReferenciaQuitadaSoloBorraSuProspecto() {
+    @MainActor func testReferenciaQuitadaSoloBorraSuProspecto() {
         var lista = [
             cliente(titular, ["categoria": "activos"]),
             referencia("manual", "Carla", "3333333333", origen: "Manual"),
@@ -136,7 +136,7 @@ final class CorreccionesTests: XCTestCase {
         XCTAssertEqual(lista.map(\.id), [titular, "manual", "rb"])
     }
 
-    func testReferenciaNuevaCreaProspecto() {
+    @MainActor func testReferenciaNuevaCreaProspecto() {
         var lista = [cliente(titular, ["categoria": "activos"]), referencia("ra", "Ana", "1111111111")]
         AltaActivo.sincronizarReferencias(
             de: titular,
