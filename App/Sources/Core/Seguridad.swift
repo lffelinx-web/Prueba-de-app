@@ -88,14 +88,32 @@ enum DuenoBiometria {
 /// Waits for a write without blocking the app forever: offline, Firebase keeps the write queued
 /// and only confirms it once the connection is back.
 enum Espera {
-    /// True when `tarea` finished (well or with an error) within `limite`.
+    /// True when `tarea` finished (well or with an error) within `limite`. Answers as soon as the
+    /// first of the two happens, without waiting for the write (a task group would wait for it).
     static func termina<T: Sendable>(_ tarea: Task<T, Error>, antesDe limite: Duration) async -> Bool {
-        await withTaskGroup(of: Bool.self) { grupo in
-            grupo.addTask { _ = await tarea.result; return true }
-            grupo.addTask { try? await Task.sleep(for: limite); return false }
-            let primero = await grupo.next() ?? false
-            grupo.cancelAll()
-            return primero
+        let carrera = Carrera()
+        return await withCheckedContinuation { continuacion in
+            carrera.empezar(continuacion)
+            Task { _ = await tarea.result; carrera.resolver(true) }
+            Task { try? await Task.sleep(for: limite); carrera.resolver(false) }
+        }
+    }
+
+    /// Resumes the continuation once, with whichever side answers first.
+    private final class Carrera: @unchecked Sendable {
+        private let candado = NSLock()
+        private var continuacion: CheckedContinuation<Bool, Never>?
+
+        func empezar(_ c: CheckedContinuation<Bool, Never>) {
+            candado.lock(); continuacion = c; candado.unlock()
+        }
+
+        func resolver(_ valor: Bool) {
+            candado.lock()
+            let c = continuacion
+            continuacion = nil
+            candado.unlock()
+            c?.resume(returning: valor)
         }
     }
 }
