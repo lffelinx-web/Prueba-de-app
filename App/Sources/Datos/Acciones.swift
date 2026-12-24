@@ -113,7 +113,7 @@ extension Store {
     }
 
     func guardarMacropesos(_ id: String, valor: Double?) async {
-        if let valor, !valor.isFinite || valor < 0 {
+        if let valor, !valor.isFinite || valor < 0 || valor > Reglas.macropesosMaximos {
             avisar("Ingresa macropesos válidos: cero o un número positivo.", advertencia: true)
             return
         }

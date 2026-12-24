@@ -10,6 +10,8 @@ struct DatosProspecto {
     var inhabilitado = false
     var verificado = false
     var refDeId: String?
+    /// The user removed the link to the titular (nil `refDeId` alone means "keep the link").
+    var desvincular = false
 }
 
 struct DatosPR {
@@ -64,7 +66,7 @@ extension Store {
 
         var lista = clientes
         let existente = d.id.flatMap { id in lista.first { $0.id == id } }
-        let refDeId = d.refDeId ?? existente?.refDeId
+        let refDeId = d.desvincular ? nil : (d.refDeId ?? existente?.refDeId)
         let padre = refDeId.flatMap { id in lista.first { $0.id == id } }
 
         var obj = existente ?? Cliente(raw: ["id": .string(Identificador.nuevo())])
@@ -74,9 +76,14 @@ extension Store {
         obj["asesor"] = .string(d.asesor)
         obj["inhabilitado"] = .bool(d.inhabilitado)
         obj["verificado"] = .bool(d.verificado)
-        obj.refDeId = padre == nil ? existente?.refDeId : refDeId
+        obj.refDeId = d.desvincular ? nil : (padre == nil ? existente?.refDeId : refDeId)
         obj.categoria = .prospectos
-        obj.origen = padre.map { "Ref. de \($0.nombre)" } ?? existente?.origen ?? "Manual"
+        if d.desvincular {
+            let origen = existente?.origen ?? "Manual"
+            obj.origen = origen.hasPrefix("Ref. de ") ? "Manual" : origen
+        } else {
+            obj.origen = padre.map { "Ref. de \($0.nombre)" } ?? existente?.origen ?? "Manual"
+        }
         obj.fechaRef = d.fecha
         obj.pagosConfirmados = []
         obj.estatusTexto = existente?.estatusTexto ?? Estatus.alCorriente.rawValue
@@ -88,12 +95,15 @@ extension Store {
         }
 
         // A prospect that is someone's reference keeps that client's reference list in step.
+        // The matching reference is the one with the prospect's previous phone or name, not a position.
         if let padreId = obj.refDeId, let p = lista.firstIndex(where: { $0.id == padreId }) {
             var refs = lista[p].refs
-            let vinculados = lista.filter { $0.refDeId == padreId && $0.categoria == .prospectos }
-            if let posicion = vinculados.firstIndex(where: { $0.id == obj.id }), posicion < refs.count {
-                refs[posicion] = Referencia(nombre: obj.nombre, tel: obj.tel)
-                lista[p].refs = refs
+            let telAnterior = existente?.tel ?? obj.tel
+            let nombreAnterior = normalizarNombre(existente?.nombre ?? obj.nombre)
+            if let k = refs.firstIndex(where: { !telAnterior.isEmpty && $0.tel == telAnterior })
+                ?? refs.firstIndex(where: { !nombreAnterior.isEmpty && normalizarNombre($0.nombre) == nombreAnterior }) {
+                refs[k] = Referencia(nombre: obj.nombre, tel: obj.tel)
+                if refs != lista[p].refs { lista[p].refs = refs }
             }
         }
         return await guardar(lista) ? .guardado : .error("")

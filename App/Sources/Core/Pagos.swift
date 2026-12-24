@@ -31,7 +31,8 @@ extension Cliente {
     var inicioCredito: Date? { Fecha.dia(fechaCompra) }
 
     var fechaFin: Date? {
-        guard let inicio = inicioCredito, let semanas = semanas.flatMap({ Int($0) }) else { return nil }
+        // An absurd plazo typed elsewhere must not overflow (and crash) the date arithmetic.
+        guard let inicio = inicioCredito, let semanas = semanas.flatMap({ Int($0) }), (0...Reglas.semanasMaximas).contains(semanas) else { return nil }
         return Fecha.sumar(dias: semanas * 7, a: inicio)
     }
 

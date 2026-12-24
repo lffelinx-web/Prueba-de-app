@@ -429,7 +429,12 @@ struct FormularioProspecto: View {
             .barraFormulario(clienteId == nil ? "Nuevo prospecto" : "Editar prospecto", ocupado: store.guardando) {
                 var datos = d
                 datos.id = clienteId
-                if !esReferencia, store.cliente(clienteId)?.refDeId == nil { datos.refDeId = nil }
+                // Removing a visible link (switch off or ✕) really unlinks the prospect. A link to a
+                // titular that is not loaded is kept, as before.
+                let vinculoVisible = store.cliente(store.cliente(clienteId)?.refDeId) != nil
+                if !esReferencia { datos.refDeId = nil }
+                datos.desvincular = vinculoVisible && datos.refDeId == nil
+                if !vinculoVisible, datos.refDeId == nil { datos.refDeId = store.cliente(clienteId)?.refDeId }
                 switch await store.guardarProspecto(datos) {
                 case .error(let mensaje): error = mensaje
                 default: dismiss()

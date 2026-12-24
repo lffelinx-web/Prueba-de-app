@@ -164,7 +164,8 @@ final class ReglasTests: XCTestCase {
             Cliente(raw: ["id": "r1", "nombre": "Vieja", "tel": "1111111111", "categoria": "prospectos", "refDeId": "t"]),
             Cliente(raw: ["id": "r2", "nombre": "Sobra", "tel": "2222222222", "categoria": "prospectos", "refDeId": "t"]),
         ]
-        AltaActivo.sincronizarReferencias(de: "t", refs: [Referencia(nombre: "Nueva", tel: "3333333333")], titular: "Titular", asesor: "Luis", en: &lista)
+        AltaActivo.sincronizarReferencias(de: "t", anteriores: [Referencia(nombre: "Vieja", tel: "1111111111"), Referencia(nombre: "Sobra", tel: "2222222222")],
+                                          refs: [Referencia(nombre: "Nueva", tel: "3333333333")], titular: "Titular", asesor: "Luis", en: &lista)
         XCTAssertEqual(lista.map(\.id), ["t", "r1"])
         XCTAssertEqual(lista[1].nombre, "Nueva")
         XCTAssertEqual(lista[1].tel, "3333333333")

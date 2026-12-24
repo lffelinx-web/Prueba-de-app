@@ -475,7 +475,8 @@ struct DetalleView: View {
                     .focused($editandoMacro)
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(Tema.acento)
-                if editandoMacro {
+                // Also after the keyboard closes, while the typed value differs from the saved one.
+                if editandoMacro || macropesos.trimmingCharacters(in: .whitespaces) != (c.macropesos.map(formatoMacro) ?? "") {
                     Button("Guardar") {
                         editandoMacro = false
                         let texto = macropesos.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces)
@@ -502,7 +503,7 @@ struct DetalleView: View {
     }
 
     private func formatoMacro(_ valor: Double) -> String {
-        valor.rounded() == valor ? String(Int(valor)) : String(valor)
+        Formato.macropesos(valor)
     }
 
     @ViewBuilder

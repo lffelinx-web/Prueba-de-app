@@ -59,6 +59,8 @@ final class AltaActivo: ObservableObject {
 
     private var store: Store!
     private var trabajo: [Cliente] = []
+    /// The clients when the flow started: the save applies only what the flow changed since then.
+    private var inicial: [Cliente] = []
     private var pendiente = DatosActivo()
 
     /// The values being saved, to show next to the matching record.
@@ -71,6 +73,7 @@ final class AltaActivo: ObservableObject {
     func iniciar(_ entrada: DatosActivo) async {
         error = ""
         trabajo = store.clientes
+        inicial = trabajo
         var d = entrada
         d.nombre = Texto.limpio(d.nombre)
         d.tel = d.tel.trimmingCharacters(in: .whitespaces)
@@ -265,6 +268,7 @@ final class AltaActivo: ObservableObject {
     func cancelar() {
         paso = nil
         trabajo = []
+        inicial = []
     }
 
     private func fallar(_ mensaje: String) {
@@ -312,7 +316,7 @@ final class AltaActivo: ObservableObject {
         var pedirPagos = false
         if let existente, let i = lista.firstIndex(where: { $0.id == existente.id }) {
             lista[i] = obj
-            AltaActivo.sincronizarReferencias(de: obj.id, refs: d.refs, titular: obj.nombre, asesor: d.asesor, en: &lista)
+            AltaActivo.sincronizarReferencias(de: obj.id, anteriores: existente.refs, refs: d.refs, titular: obj.nombre, asesor: d.asesor, en: &lista)
         } else {
             for i in lista.indices where d.refsARelink.contains(lista[i].id) {
                 lista[i].refDeId = obj.id
@@ -337,7 +341,8 @@ final class AltaActivo: ObservableObject {
             }
         }
 
-        guard await store.guardar(lista) else { return }
+        // Anything someone else changed while the questions were open is kept.
+        guard await store.guardar(Rebase.aplicar(inicial: inicial, final: lista, sobre: store.clientes)) else { return }
         terminado = true
         if pedirPagos {
             var guardado = obj
@@ -371,20 +376,47 @@ final class AltaActivo: ObservableObject {
     }
 
     /// Keeps the prospects created from a client's references in step with its edited references.
-    static func sincronizarReferencias(de clienteId: String, refs: [Referencia], titular: String, asesor: String, en lista: inout [Cliente]) {
-        let vinculados = lista.filter { $0.refDeId == clienteId && $0.categoria == .prospectos }.map(\.id)
-        for (n, ref) in refs.enumerated() where !ref.nombre.isEmpty {
-            if n < vinculados.count, let i = lista.firstIndex(where: { $0.id == vinculados[n] }) {
+    /// Each reference is matched with its own prospect by the previous reference's phone or name,
+    /// never by position, so prospects linked by hand are not overwritten or deleted.
+    static func sincronizarReferencias(de clienteId: String, anteriores: [Referencia], refs: [Referencia], titular: String, asesor: String, en lista: inout [Cliente]) {
+        var usados: Set<String> = []
+        func prospecto(de ref: Referencia) -> Int? {
+            let nombre = normalizarNombre(ref.nombre)
+            let candidatos = lista.indices.filter {
+                lista[$0].refDeId == clienteId && lista[$0].categoria == .prospectos && !usados.contains(lista[$0].id)
+            }
+            return candidatos.first { !ref.tel.isEmpty && lista[$0].tel == ref.tel }
+                ?? candidatos.first { !nombre.isEmpty && normalizarNombre(lista[$0].nombre) == nombre }
+        }
+        let nuevas = refs.filter { !$0.nombre.isEmpty }
+        // 1. References that did not change keep their prospect as it is, wherever they moved.
+        var quedan = anteriores
+        var agregadas: [Referencia] = []
+        for ref in nuevas {
+            if let k = quedan.firstIndex(of: ref) {
+                quedan.remove(at: k)
+                if let i = prospecto(de: ref) { usados.insert(lista[i].id) }
+            } else {
+                agregadas.append(ref)
+            }
+        }
+        // 2. An edited reference updates the prospect of the one it replaced.
+        for (k, ref) in agregadas.enumerated() {
+            if k < quedan.count, let i = prospecto(de: quedan[k]) ?? prospecto(de: ref) {
+                usados.insert(lista[i].id)
                 lista[i].nombre = ref.nombre
                 lista[i].tel = ref.tel
                 lista[i].origen = "Ref. de \(titular)"
+            } else if let i = prospecto(de: ref) {
+                usados.insert(lista[i].id)   // already registered as this client's prospect
             } else {
                 lista.append(prospectoDeReferencia(ref, titular: titular, titularId: clienteId, asesor: asesor, fecha: nil))
+                usados.insert(lista[lista.count - 1].id)
             }
         }
-        if vinculados.count > refs.count {
-            let sobrantes = Set(vinculados[refs.count...])
-            lista.removeAll { sobrantes.contains($0.id) }
+        // 3. A removed reference takes away only its own prospect.
+        for ref in quedan.dropFirst(agregadas.count) {
+            if let i = prospecto(de: ref) { lista.remove(at: i) }
         }
     }
 }

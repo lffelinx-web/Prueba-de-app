@@ -215,8 +215,7 @@ enum Envios {
 
     /// CSV with the first name and phone, as the web exports it (UTF-8 with BOM for Excel).
     static func csv(_ contactos: [Cliente]) -> String {
-        func celda(_ texto: String) -> String { "\"" + texto.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
         let filas = [["Name", "Phone"]] + contactos.map { [Mensajes.primerNombre($0.nombre), $0.tel] }
-        return "\u{FEFF}" + filas.map { $0.map(celda).joined(separator: ",") }.joined(separator: "\n")
+        return "\u{FEFF}" + filas.map { $0.map(Formato.celdaCSV).joined(separator: ",") }.joined(separator: "\n")
     }
 }

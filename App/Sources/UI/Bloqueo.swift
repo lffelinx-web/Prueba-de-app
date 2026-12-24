@@ -104,12 +104,14 @@ struct PantallaPin: View {
     @State private var primerIngreso = ""
     @State private var subtitulo = ""
     @State private var error = ""
-    @State private var intentos = 0
-    @State private var bloqueadoHasta = Date.distantPast
     @AppStorage("faceIDActivo") private var faceIDActivo = false
 
     private var configurando: Bool { bloqueo.estado == .configurando }
-    private var conBiometria: Bool { faceIDActivo && !configurando && Biometria.disponible }
+    /// Face ID unlocks only the session of the user whose credentials it holds.
+    private var conBiometria: Bool {
+        faceIDActivo && !configurando && Biometria.disponible && DuenoBiometria.puedeUsar(store.usuario?.username)
+    }
+    private var intentos: IntentosPin { IntentosPin(usuarioId: store.usuario?.id ?? "") }
 
     var body: some View {
         VStack(spacing: 22) {
@@ -155,8 +157,15 @@ struct PantallaPin: View {
     }
 
     private func desbloquearConBiometria() async {
-        guard await Biometria.autenticar("Desbloquea Centro de datos", cancelar: "Usar PIN") != nil else { return }
-        intentos = 0
+        guard let contexto = await Biometria.autenticar("Desbloquea Centro de datos", cancelar: "Usar PIN") else { return }
+        // The stored credentials must be this session's user (checked against the Keychain itself).
+        guard let actual = store.usuario?.username.lowercased(),
+              let credenciales = Llavero.leer(con: contexto), credenciales.usuario.lowercased() == actual else {
+            error = "\(Biometria.nombre) está registrado para otro usuario. Usa tu PIN."
+            return
+        }
+        DuenoBiometria.guardar(credenciales.usuario)
+        intentos.reiniciar()
         digitos = ""
         bloqueo.desbloquear()
     }
@@ -194,8 +203,8 @@ struct PantallaPin: View {
             error = ""
         default:
             guard digitos.count < 4 else { return }
-            if Date() < bloqueadoHasta {
-                error = "🔒 Bloqueado. Espera \(Int(bloqueadoHasta.timeIntervalSinceNow.rounded(.up)))s."
+            if let hasta = intentos.bloqueadoHasta() {
+                error = "🔒 Bloqueado. Espera \(Int(hasta.timeIntervalSinceNow.rounded(.up)))s."
                 return
             }
             digitos += tecla
@@ -206,20 +215,17 @@ struct PantallaPin: View {
     }
 
     private func verificar() {
-        if Store.hashPin(digitos) == store.pinHash {
-            intentos = 0
-            digitos = ""
-            bloqueo.desbloquear()
-            return
-        }
-        intentos += 1
+        let correcto = store.pinHash != nil && Store.hashPin(digitos) == store.pinHash
         digitos = ""
-        if intentos >= 5 {
-            bloqueadoHasta = Date().addingTimeInterval(5 * 60)
-            intentos = 0
+        switch intentos.registrar(correcto: correcto) {
+        case .correcto:
+            bloqueo.desbloquear()
+        case .bloqueado:
             error = "🔒 Demasiados intentos. Bloqueado 5 min."
-        } else {
-            let restantes = 5 - intentos
+        case .cerrarSesion:
+            bloqueo.reiniciar()
+            store.cerrarSesion(mensaje: "Demasiados intentos de PIN. Entra con tu contraseña.")
+        case .incorrecto(let restantes):
             error = "PIN incorrecto. \(restantes) intento\(restantes == 1 ? "" : "s") restante\(restantes == 1 ? "" : "s")."
         }
     }
